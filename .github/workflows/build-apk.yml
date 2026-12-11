@@ -1,0 +1,58 @@
+name: build-apk
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: 构建 APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 安装构建工具
+        run: |
+          sdkmanager --install "platforms;android-34" "build-tools;35.0.0"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+
+      - name: 构建
+        run: |
+          chmod +x android/build.sh
+          ./android/build.sh
+          ls -l dist/
+          cd dist && sha256sum kedu-*.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: kedu-apk
+          path: |
+            dist/kedu-*.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: 打 tag 时发布 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/kedu-*.apk
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

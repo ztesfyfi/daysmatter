@@ -1,0 +1,377 @@
+package com.ztesfyfi.daysmatter;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ContentValues;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.Toast;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.Charset;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * 刻度 · WebView 容器。
+ *
+ * 不用 file:///android_asset，而是把资源映射到一个虚拟 https 源
+ * （https://appassets.local/），这样页面处于安全上下文：
+ * localStorage 可靠、不会受 file:// 的各种限制。
+ */
+public class MainActivity extends Activity {
+
+    private static final String HOST = "appassets.local";
+    private static final String START_URL = "https://" + HOST + "/index.html";
+    private static final int REQ_FILE = 0x11;
+
+    private WebView web;
+    private ValueCallback<Uri[]> pendingFileCallback;
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+
+        web = new WebView(this);
+        web.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        s.setTextZoom(100);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setLoadWithOverviewMode(false);
+        s.setUseWideViewPort(false);
+
+        web.setBackgroundColor(0xFFF2F3F5);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setVerticalScrollBarEnabled(false);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return serve(request.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri == null) return false;
+                if (HOST.equals(uri.getHost())) return false;
+                // 外部链接（如页脚 GitHub 地址）交给系统浏览器
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, final JsResult result) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                result.confirm();
+                            }
+                        })
+                        .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                            @Override
+                            public void onCancel(DialogInterface d) {
+                                result.cancel();
+                            }
+                        })
+                        .show();
+                return true;
+            }
+
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, final JsResult result) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                result.confirm();
+                            }
+                        })
+                        .setNegativeButton(R.string.cancel, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                result.cancel();
+                            }
+                        })
+                        .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                            @Override
+                            public void onCancel(DialogInterface d) {
+                                result.cancel();
+                            }
+                        })
+                        .show();
+                return true;
+            }
+
+            @Override
+            public boolean onJsPrompt(WebView view, String url, String message, String defaultValue,
+                                      final JsPromptResult result) {
+                final EditText input = new EditText(MainActivity.this);
+                input.setSingleLine(true);
+                if (defaultValue != null) input.setText(defaultValue);
+                input.setSelection(input.getText().length());
+
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(message)
+                        .setView(input)
+                        .setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                result.confirm(input.getText().toString());
+                            }
+                        })
+                        .setNegativeButton(R.string.cancel, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                result.cancel();
+                            }
+                        })
+                        .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                            @Override
+                            public void onCancel(DialogInterface d) {
+                                result.cancel();
+                            }
+                        })
+                        .show();
+                return true;
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (pendingFileCallback != null) {
+                    pendingFileCallback.onReceiveValue(null);
+                }
+                pendingFileCallback = callback;
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*");
+                try {
+                    startActivityForResult(
+                            Intent.createChooser(pick, getString(R.string.choose_backup)), REQ_FILE);
+                    return true;
+                } catch (Exception e) {
+                    pendingFileCallback = null;
+                    return false;
+                }
+            }
+        });
+
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+
+        setContentView(web);
+        if (state != null) {
+            web.restoreState(state);
+        } else {
+            web.loadUrl(START_URL);
+        }
+    }
+
+    /* ---------------- 资源拦截：assets/www → https://appassets.local/ ---------------- */
+
+    private WebResourceResponse serve(Uri uri) {
+        String path = uri.getPath();
+        if (path == null || path.isEmpty() || "/".equals(path)) path = "/index.html";
+        String rel = path.startsWith("/") ? path.substring(1) : path;
+        if (rel.contains("..")) return null;
+
+        InputStream in = openAsset(rel);
+        if (in != null) return response(mimeOf(rel), charsetOf(rel), in);
+
+        // 单页应用：没有扩展名的路径回退到首页
+        if (rel.indexOf('.') < 0) {
+            InputStream index = openAsset("index.html");
+            if (index != null) return response("text/html", "utf-8", index);
+        }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                plainHeaders(), new ByteArrayInputStream("Not Found".getBytes(Charset.forName("UTF-8"))));
+    }
+
+    private InputStream openAsset(String rel) {
+        try {
+            return getAssets().open("www/" + rel);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private WebResourceResponse response(String mime, String charset, InputStream in) {
+        return new WebResourceResponse(mime, charset, 200, "OK", plainHeaders(), in);
+    }
+
+    private Map<String, String> plainHeaders() {
+        Map<String, String> h = new HashMap<>();
+        h.put("Cache-Control", "no-store");
+        return h;
+    }
+
+    private static String mimeOf(String rel) {
+        String p = rel.toLowerCase();
+        if (p.endsWith(".html") || p.endsWith(".htm")) return "text/html";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".js") || p.endsWith(".mjs")) return "application/javascript";
+        if (p.endsWith(".json") || p.endsWith(".webmanifest")) return "application/json";
+        if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".jpg") || p.endsWith(".jpeg")) return "image/jpeg";
+        if (p.endsWith(".webp")) return "image/webp";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".ico")) return "image/x-icon";
+        if (p.endsWith(".woff2")) return "font/woff2";
+        if (p.endsWith(".woff")) return "font/woff";
+        return "application/octet-stream";
+    }
+
+    private static String charsetOf(String rel) {
+        String m = mimeOf(rel);
+        if (m.startsWith("text/") || m.contains("javascript") || m.contains("json")
+                || m.contains("svg")) {
+            return "utf-8";
+        }
+        return null;
+    }
+
+    /* ---------------- 原生桥：导出备份 ---------------- */
+
+    private class Bridge {
+        @JavascriptInterface
+        public void saveText(final String name, final String content) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    String msg = doSave(name, content);
+                    Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+    }
+
+    private String doSave(String name, String content) {
+        try {
+            byte[] bytes = content.getBytes(Charset.forName("UTF-8"));
+            if (Build.VERSION.SDK_INT >= 29) {
+                return MediaStoreSaver.save(this, name, bytes);
+            }
+            File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) dir = getFilesDir();
+            File f = new File(dir, name);
+            FileOutputStream fos = new FileOutputStream(f);
+            fos.write(bytes);
+            fos.close();
+            return "已导出到 " + f.getAbsolutePath();
+        } catch (Exception e) {
+            return "导出失败：" + e.getMessage();
+        }
+    }
+
+    /** 单独成类，避免旧系统加载到 API 29 才有的 MediaStore.Downloads。 */
+    private static class MediaStoreSaver {
+        static String save(Activity ctx, String name, byte[] bytes) throws IOException {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            cv.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+            cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            Uri uri = ctx.getContentResolver()
+                    .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) return "导出失败：无法写入下载目录";
+            OutputStream os = ctx.getContentResolver().openOutputStream(uri);
+            if (os == null) return "导出失败：无法写入下载目录";
+            os.write(bytes);
+            os.close();
+            return "已导出到「下载/" + name + "」";
+        }
+    }
+
+    /* ---------------- 返回键 ---------------- */
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript(
+                "(function(){try{return window.__androidBack?window.__androidBack():false}catch(e){return false}})()",
+                new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String value) {
+                        if (!"true".equals(value)) finish();
+                    }
+                });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_FILE) {
+            if (pendingFileCallback == null) return;
+            Uri[] out = null;
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    out = new Uri[n];
+                    for (int i = 0; i < n; i++) out[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    out = new Uri[]{data.getData()};
+                }
+            }
+            pendingFileCallback.onReceiveValue(out);
+            pendingFileCallback = null;
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) {
+            web.loadUrl("about:blank");
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+}

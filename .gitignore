@@ -1,0 +1,12 @@
+# 构建产物
+android/build/
+dist/*.idsig
+
+# 本地开发
+.toolchain/
+*.log
+serve.log
+
+# 系统
+.DS_Store
+Thumbs.db

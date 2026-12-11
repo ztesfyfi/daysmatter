@@ -1,0 +1,1211 @@
+/* ============================================================
+   刻度 · 倒数日与纪念日
+   原生 JS，无构建、无依赖，数据存 localStorage
+   ============================================================ */
+
+(() => {
+  'use strict';
+
+  /* ---------------- 常量 ---------------- */
+  const STORE_KEY = 'kedu-countdown-v1';
+  const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const CAT_COLORS = {
+    '纪念': '#D2543C', '爱情': '#C25E86', '生日': '#C08A32', '家庭': '#3E8E7E',
+    '节日': '#6F62CE', '工作': '#3B7DD8', '其他': '#8A8478'
+  };
+  const ANNIV_NAMES = {
+    1: '纸婚', 2: '棉婚', 3: '皮革婚', 5: '木婚', 10: '锡婚', 15: '水晶婚',
+    20: '瓷婚', 25: '银婚', 30: '珍珠婚', 35: '珊瑚婚', 40: '红宝石婚',
+    45: '蓝宝石婚', 50: '金婚', 60: '钻石婚', 70: '白金婚'
+  };
+  const DEFAULT_SETTINGS = {
+    quarterLeadWorkdays: 3,
+    useAutoHolidays: true,
+    extraHolidays: [],
+    extraWorkdays: []
+  };
+  // 对外公布的农历支持范围（1979 年为年初衔接数据，不对外提供选择）
+  const LUNAR_MIN = LunarCN.START + 1;
+  const LUNAR_MAX = LunarCN.END;
+  const lunarYearOK = (y) => Number.isInteger(y) && y >= LUNAR_MIN && y <= LUNAR_MAX;
+
+  /* ---------------- 日期工具 ---------------- */
+  const pad = (n) => String(n).padStart(2, '0');
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+  function fromISO(s) {
+    const [y, m, d] = String(s).split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  function addDays(d, n) {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    x.setDate(x.getDate() + n);
+    return x;
+  }
+  function dayDiff(a, b) {
+    return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
+      - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
+  }
+  function daysInSolarMonth(y, m) {
+    return new Date(y, m, 0).getDate();
+  }
+  const fmtCN = (d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  const fmtShort = (d) => `${d.getMonth() + 1}月${d.getDate()}日`;
+  const weekday = (d) => WEEK[d.getDay()];
+  const esc = (s) => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  let TODAY = startOfDay(new Date());
+
+  /* ---------------- 存储 ---------------- */
+  let state = load();
+  let ui = { view: 'list', book: 'all', sort: 'soon' };
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        return {
+          events: Array.isArray(d.events) ? d.events : [],
+          settings: Object.assign({}, DEFAULT_SETTINGS, d.settings || {}),
+          books: Array.isArray(d.books) ? d.books : null
+        };
+      }
+    } catch (e) { /* 忽略损坏数据 */ }
+    return { events: seedEvents(), settings: { ...DEFAULT_SETTINGS }, books: null };
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast('无法写入本机存储，数据不会被保存');
+    }
+  }
+
+  function uid() {
+    return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function seedEvents() {
+    const y = new Date().getFullYear();
+    return [
+      {
+        id: uid(), title: '在一起', kind: 'anniversary', calendar: 'solar',
+        month: 9, day: 21, startYear: 2019, leadDays: 7,
+        category: '爱情', note: '第一次一起看海', createdAt: Date.now() - 5000
+      },
+      {
+        id: uid(), title: '妈妈生日', kind: 'anniversary', calendar: 'lunar',
+        month: 8, day: 15, isLeap: false, startYear: 1985, leadDays: 3,
+        category: '生日', note: '农历八月十五', createdAt: Date.now() - 4000
+      },
+      {
+        id: uid(), title: '季度结账', kind: 'task', taskRule: 'quarter',
+        leadWorkdays: 3, category: '工作', note: '核对流水、归档凭证', createdAt: Date.now() - 3000
+      },
+      {
+        id: uid(), title: '年度旅行', kind: 'countdown',
+        date: `${y + 1}-05-01`, leadDays: 14,
+        category: '其他', note: '', createdAt: Date.now() - 2000
+      },
+      {
+        id: uid(), title: '项目上线', kind: 'countdown',
+        date: toISO(addDays(TODAY, 5)), leadDays: 7,
+        category: '工作', note: '上线检查清单', createdAt: Date.now() - 1000
+      },
+      {
+        id: uid(), title: '入职纪念', kind: 'countdown',
+        date: '2020-07-01', leadDays: 0,
+        category: '工作', note: '第一天上班', createdAt: Date.now() - 500
+      }
+    ];
+  }
+
+  /* ---------------- 工作日 ---------------- */
+  const holidayCache = new Map();
+
+  function autoHolidays(year) {
+    if (holidayCache.has(year)) return holidayCache.get(year);
+    const set = new Set();
+    const add = (m, d) => set.add(`${year}-${pad(m)}-${pad(d)}`);
+
+    add(1, 1); // 元旦
+
+    const cny = LunarCN.lunarToSolar(year, 1, 1, false);
+    if (cny && cny.y === year) {
+      const first = new Date(year, cny.m - 1, cny.d);
+      for (let i = -1; i <= 2; i++) { // 除夕 + 初一至初三
+        const d = addDays(first, i);
+        add(d.getMonth() + 1, d.getDate());
+      }
+    }
+
+    // 清明：21 世纪近似公式，结果落在 4 月 4—6 日
+    const qingming = Math.floor((year % 100) * 0.2422 + 4.81) - Math.floor((year % 100) / 4);
+    add(4, Math.min(6, Math.max(3, qingming)));
+
+    add(5, 1); // 劳动节
+
+    const dw = LunarCN.lunarToSolar(year, 5, 5, false); // 端午
+    if (dw && dw.y === year) add(dw.m, dw.d);
+
+    const ma = LunarCN.lunarToSolar(year, 8, 15, false); // 中秋
+    if (ma && ma.y === year) add(ma.m, ma.d);
+
+    add(10, 1); add(10, 2); add(10, 3); // 国庆
+
+    holidayCache.set(year, set);
+    return set;
+  }
+
+  function isWorkday(date) {
+    const key = toISO(date);
+    const s = state.settings;
+    if (s.extraWorkdays.includes(key)) return true;
+    if (s.extraHolidays.includes(key)) return false;
+    const w = date.getDay();
+    if (w === 0 || w === 6) return false;
+    if (s.useAutoHolidays && autoHolidays(date.getFullYear()).has(key)) return false;
+    return true;
+  }
+
+  /** 从 date 起（不含）往前找第 n 个工作日；n=0 返回 date 当天 */
+  function workdaysBefore(date, n) {
+    let d = startOfDay(date);
+    if (n <= 0) return d;
+    let count = 0;
+    let guard = 0;
+    d = addDays(d, -1);
+    while (guard++ < 400) {
+      if (isWorkday(d)) {
+        count++;
+        if (count === n) return d;
+      }
+      d = addDays(d, -1);
+    }
+    return d;
+  }
+
+  /** (from, to] 之间的工作日数 */
+  function workdaysBetween(from, to) {
+    let d = addDays(from, 1);
+    let n = 0;
+    let guard = 0;
+    while (d <= to && guard++ < 400) {
+      if (isWorkday(d)) n++;
+      d = addDays(d, 1);
+    }
+    return n;
+  }
+
+  function lastWorkdayOnOrBefore(date) {
+    let d = startOfDay(date);
+    let guard = 0;
+    while (!isWorkday(d) && guard++ < 40) d = addDays(d, -1);
+    return d;
+  }
+
+  function quarterOf(date) {
+    return Math.ceil((date.getMonth() + 1) / 3);
+  }
+  function quarterEnd(year, q) {
+    const lastMonth = q * 3;
+    return new Date(year, lastMonth, 0);
+  }
+
+  /** 今天所在（或之后最近）的季度末工作日 */
+  function currentQuarter(base) {
+    let y = base.getFullYear();
+    let q = quarterOf(base);
+    let end = quarterEnd(y, q);
+    let deadline = lastWorkdayOnOrBefore(end);
+    if (deadline < startOfDay(base)) {
+      q += 1;
+      if (q > 4) { q = 1; y += 1; }
+      end = quarterEnd(y, q);
+      deadline = lastWorkdayOnOrBefore(end);
+    }
+    return { year: y, q, end, deadline };
+  }
+
+  /* ---------------- 事件计算 ---------------- */
+  function solarOccurrence(ev, year) {
+    const dim = daysInSolarMonth(year, ev.month);
+    return new Date(year, ev.month - 1, Math.min(ev.day, dim));
+  }
+
+  function lunarOccurrence(ev, year) {
+    if (!LunarCN.supports(year)) return null;
+    const leap = LunarCN.leapMonth(year);
+    if (ev.isLeap && leap === ev.month) {
+      const s = LunarCN.lunarToSolar(year, ev.month, ev.day, true);
+      if (s) return new Date(s.y, s.m - 1, s.d);
+    }
+    let s = LunarCN.lunarToSolar(year, ev.month, ev.day, false);
+    if (!s) {
+      // 小月没有三十：按当月最后一天
+      const last = LunarCN.daysInMonth(year, ev.month, false);
+      s = LunarCN.lunarToSolar(year, ev.month, Math.min(ev.day, last), false);
+    }
+    return s ? new Date(s.y, s.m - 1, s.d) : null;
+  }
+
+  function nextAnniversary(ev, today) {
+    const startYear = ev.startYear || today.getFullYear();
+    let y = today.getFullYear();
+    for (let i = 0; i < 4; i++, y++) {
+      const date = ev.calendar === 'lunar' ? lunarOccurrence(ev, y) : solarOccurrence(ev, y);
+      if (!date) continue;
+      if (date >= today) return { date, year: y, ordinal: y - startYear };
+    }
+    return null;
+  }
+
+  const isSpecialOrdinal = (n) =>
+    n > 0 && (n % 10 === 0 || n === 1 || n === 5 || n === 25 || n === 50);
+
+  function buildModel(ev, today) {
+    const catColor = CAT_COLORS[ev.category] || CAT_COLORS['其他'];
+    const m = {
+      id: ev.id, title: ev.title, kind: ev.kind, category: ev.category,
+      catColor, note: ev.note || '', ev,
+      dueDate: null, days: 0, ordinal: null, special: false,
+      dateText: '', lunarText: '', active: false, startDate: null,
+      stateText: '', stateKind: 'idle', leadText: '', bigText: '', bigClass: '',
+      daysUnit: '天', sort: 0
+    };
+
+    if (ev.kind === 'anniversary') {
+      const occ = nextAnniversary(ev, today);
+      if (!occ) {
+        m.dateText = '农历数据范围外';
+        m.bigText = '—';
+        m.stateText = '暂不支持';
+        m.sort = 9e9;
+        return m;
+      }
+      m.dueDate = occ.date;
+      m.ordinal = occ.ordinal;
+      m.special = isSpecialOrdinal(occ.ordinal);
+      m.days = dayDiff(today, occ.date);
+      m.dateText = `${fmtCN(occ.date)} · ${weekday(occ.date)}`;
+      const lunar = ev.calendar === 'lunar'
+        ? LunarCN.lunarToSolar(occ.date.getFullYear(), occ.date.getMonth() + 1, occ.date.getDate())
+        : null;
+      if (ev.calendar === 'lunar') {
+        m.lunarText = LunarCN.describe(occ.year, ev.month, ev.day, ev.isLeap && LunarCN.leapMonth(occ.year) === ev.month);
+      } else if (lunar) {
+        m.lunarText = LunarCN.describe(lunar.year, lunar.month, lunar.day, lunar.isLeap);
+      }
+      m.startDate = addDays(occ.date, -(ev.leadDays || 0));
+      m.leadText = ev.leadDays > 0 ? `提前 ${ev.leadDays} 天提醒` : '当天提醒';
+    } else if (ev.kind === 'countdown') {
+      const d = fromISO(ev.date);
+      m.dueDate = d;
+      m.days = dayDiff(today, d);
+      m.dateText = `${fmtCN(d)} · ${weekday(d)}`;
+      const lunar = LunarCN.solarToLunar(d.getFullYear(), d.getMonth() + 1, d.getDate());
+      if (lunar) m.lunarText = LunarCN.describe(lunar.year, lunar.month, lunar.day, lunar.isLeap);
+      m.startDate = addDays(d, -(ev.leadDays || 0));
+      m.leadText = ev.leadDays > 0 ? `提前 ${ev.leadDays} 天提醒` : '当天提醒';
+    } else {
+      let deadline;
+      if (ev.taskRule === 'quarter') {
+        deadline = currentQuarter(today).deadline;
+        m.dateText = `${fmtCN(deadline)} · ${weekday(deadline)}`;
+        m.leadText = `季末前 ${ev.leadWorkdays || 0} 个工作日提醒`;
+        const lunar = LunarCN.solarToLunar(deadline.getFullYear(), deadline.getMonth() + 1, deadline.getDate());
+        if (lunar) m.lunarText = LunarCN.describe(lunar.year, lunar.month, lunar.day, lunar.isLeap);
+      } else {
+        deadline = fromISO(ev.date);
+        deadline = lastWorkdayOnOrBefore(deadline);
+        m.dateText = `${fmtCN(deadline)} · ${weekday(deadline)}`;
+        m.leadText = `截止前 ${ev.leadWorkdays || 0} 个工作日提醒`;
+      }
+      m.dueDate = deadline;
+      m.days = dayDiff(today, deadline);
+      m.workdaysLeft = workdaysBetween(today, deadline);
+      m.daysUnit = '个工作日';
+      m.startDate = workdaysBefore(deadline, ev.leadWorkdays || 0);
+    }
+
+    // 提醒窗口
+    m.active = today >= m.startDate && today <= m.dueDate;
+
+    // 大数字
+    if (ev.kind === 'task') {
+      const left = m.workdaysLeft;
+      if (left === 0) { m.bigText = '今天截止'; m.bigClass = 'today'; }
+      else { m.bigText = String(left); m.bigClass = ''; }
+    } else if (m.days === 0) {
+      m.bigText = '就是今天'; m.bigClass = 'today';
+    } else if (m.days > 0) {
+      m.bigText = String(m.days); m.bigClass = '';
+    } else {
+      m.bigText = `已过 ${-m.days} 天`; m.bigClass = 'past';
+    }
+
+    // 状态
+    if (ev.kind === 'countdown' && m.days < 0) {
+      m.stateText = '已结束'; m.stateKind = 'done';
+    } else if (m.days === 0) {
+      m.stateText = '今天'; m.stateKind = 'active';
+    } else if (m.active) {
+      m.stateText = ev.kind === 'task'
+        ? `还剩 ${m.workdaysLeft} 个工作日`
+        : `还剩 ${m.days} 天`;
+      m.stateKind = 'active';
+    } else if (m.days > 0 && dayDiff(today, m.startDate) <= 7 && dayDiff(today, m.startDate) > 0) {
+      m.stateText = `${dayDiff(today, m.startDate)} 天后开始提醒`;
+      m.stateKind = 'soon';
+    } else {
+      m.stateText = ev.kind === 'task' ? `还有 ${m.workdaysLeft} 个工作日` : `还有 ${m.days} 天`;
+      m.stateKind = 'idle';
+    }
+
+    m.sort = m.days >= 0 ? m.days : 100000 - m.days;
+    return m;
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+  const VIEW_TITLE = { list: '倒数日', books: '倒数本', reminders: '提醒', archive: '归档与隐藏' };
+
+  const BOOK_PALETTE = [
+    { color: 'linear-gradient(160deg,#F2A0BC,#C25E86)', tint: '#FBEDF2' },
+    { color: 'linear-gradient(160deg,#F0C77E,#C08A32)', tint: '#FBF2E0' },
+    { color: 'linear-gradient(160deg,#8FD0C2,#3E8E7E)', tint: '#E9F5F1' },
+    { color: 'linear-gradient(160deg,#A99CF0,#6F62CE)', tint: '#EFEDFB' },
+    { color: 'linear-gradient(160deg,#8FB8F5,#3B7DD8)', tint: '#EAF1FE' },
+    { color: 'linear-gradient(160deg,#B9BCC4,#7E8288)', tint: '#F0F1F3' }
+  ];
+  const DEFAULT_BOOKS = [
+    { name: '纪念', emoji: '🎗', color: 'linear-gradient(160deg,#F09A86,#D2543C)', tint: '#FDEEEA' },
+    { name: '爱情', emoji: '💗', color: 'linear-gradient(160deg,#F2A0BC,#C25E86)', tint: '#FBEDF2' },
+    { name: '生日', emoji: '🎂', color: 'linear-gradient(160deg,#F0C77E,#C08A32)', tint: '#FBF2E0' },
+    { name: '家庭', emoji: '🏠', color: 'linear-gradient(160deg,#8FD0C2,#3E8E7E)', tint: '#E9F5F1' },
+    { name: '节日', emoji: '🎉', color: 'linear-gradient(160deg,#A99CF0,#6F62CE)', tint: '#EFEDFB' },
+    { name: '工作', emoji: '💼', color: 'linear-gradient(160deg,#8FB8F5,#3B7DD8)', tint: '#EAF1FE' },
+    { name: '其他', emoji: '📌', color: 'linear-gradient(160deg,#B9BCC4,#7E8288)', tint: '#F0F1F3' }
+  ];
+  const BOOK_EMOJI = ['📚', '🌱', '🎯', '✈️', '🍀', '🎵', '☕', '🐾', '💰', '🏃'];
+
+  function books() {
+    if (!Array.isArray(state.books) || !state.books.length) {
+      state.books = DEFAULT_BOOKS.map((b) => ({ ...b }));
+    }
+    return state.books;
+  }
+  function bookOf(name) {
+    const list = books();
+    return list.find((b) => b.name === name) || list[list.length - 1];
+  }
+
+  function render() {
+    renderAppbar();
+    renderList();
+    renderBooksView();
+    renderRemindersView();
+    renderArchiveView();
+  }
+
+  function renderAppbar() {
+    $('#appbarTitle').textContent = VIEW_TITLE[ui.view] || '倒数日';
+    $('#btnArchiveTop').hidden = ui.view !== 'list';
+    $$('.tab-item[data-view]').forEach((t) => t.classList.toggle('active', t.dataset.view === ui.view));
+    $$('.screen > section').forEach((s) => {
+      s.hidden = s.id !== 'view' + ui.view.charAt(0).toUpperCase() + ui.view.slice(1);
+    });
+  }
+
+  function activeEvents() {
+    return state.events.filter((e) => !e.archived);
+  }
+
+  function renderList() {
+    const all = activeEvents();
+    const models = all.map((ev) => buildModel(ev, TODAY));
+    const counts = {};
+    models.forEach((m) => { counts[m.category] = (counts[m.category] || 0) + 1; });
+
+    renderChips(models, counts);
+
+    const list = sortModels(
+      ui.book === 'all' ? models : models.filter((m) => m.category === ui.book),
+      ui.sort
+    );
+    renderHeadline(list);
+
+    const wrap = $('#dayList');
+    const empty = $('#emptyState');
+    if (!list.length) {
+      wrap.innerHTML = '';
+      empty.hidden = false;
+      empty.querySelector('h3').textContent = ui.book === 'all' ? '还没有倒数日' : '这本还是空的';
+      empty.querySelector('p').textContent = ui.book === 'all'
+        ? '添加一个值得期待的日子，它会在这里排成清单。'
+        : '在这本里新建一条，或切换到其他倒数本。';
+    } else {
+      empty.hidden = true;
+      wrap.innerHTML = list.map((m) => rowHTML(m)).join('');
+    }
+    $('#syncNote').textContent = `共 ${all.length} 条 · 数据保存在本机浏览器 · ${fmtCN(TODAY)} ${weekday(TODAY)}`;
+  }
+
+  function renderHeadline(list) {
+    const first = list.find((m) => (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0)) || list[0];
+    const numEl = $('#hlNum');
+    const tagEl = $('#hlTag');
+    if (!first) {
+      $('#hlTitle').textContent = '还没有倒数日';
+      $('#hlSub').textContent = '从中间的加号开始';
+      numEl.className = 'hl-num';
+      numEl.textContent = '—';
+      tagEl.className = 'hl-tag';
+      tagEl.textContent = '天';
+      return;
+    }
+    const isTask = first.kind === 'task';
+    const future = isTask ? first.workdaysLeft >= 0 : first.days >= 0;
+    const n = isTask ? Math.max(0, first.workdaysLeft) : Math.abs(first.days);
+
+    $('#hlTitle').textContent = `${first.title} ${future ? '还有' : '已经'}`;
+    $('#hlSub').textContent = isTask ? `截止 ${first.dateText}` : `目标日：${first.dateText}`;
+    numEl.className = 'hl-num' + (!future ? ' past' : n === 0 ? ' today' : '');
+    numEl.textContent = n === 0 ? '今天' : String(n);
+    tagEl.className = 'hl-tag' + (n === 0 ? '' : isTask ? ' green' : future ? ' blue' : ' orange');
+    tagEl.textContent = n === 0 ? (isTask ? '截止' : '就是今天') : isTask ? '工作日' : '天';
+  }
+
+  function renderChips(models, counts) {
+    const items = [{ name: 'all', label: '全部', n: models.length }];
+    books().forEach((b) => {
+      if (counts[b.name]) items.push({ name: b.name, label: b.name, n: counts[b.name] });
+    });
+    Object.keys(counts).forEach((name) => {
+      if (!items.some((it) => it.name === name)) items.push({ name, label: name, n: counts[name] });
+    });
+    if (ui.book !== 'all' && !items.some((it) => it.name === ui.book)) ui.book = 'all';
+    $('#chips').innerHTML = items.map((it) => `<button class="chip ${ui.book === it.name ? 'active' : ''}" data-book="${esc(it.name)}">${esc(it.label)}<span class="n">${it.n}</span></button>`).join('');
+  }
+
+  function rowHTML(m, opts = {}) {
+    const isTask = m.kind === 'task';
+    const isArchived = !!opts.archived || !!m.ev.archived;
+    const n = isTask ? Math.max(0, m.workdaysLeft || 0) : Math.abs(m.days);
+    const passed = !isTask && m.days < 0;
+    let cls = isArchived ? 'archived' : n === 0 ? 'today' : isTask ? 'task' : passed ? 'past' : 'future';
+    const unit = n === 0 ? '' : isTask ? '工作日' : '天';
+
+    let meta = m.dateText;
+    if (m.kind === 'anniversary' && m.ordinal != null && m.ordinal >= 0) {
+      meta += ` · ${m.ordinal === 0 ? '起点' : '第 ' + m.ordinal + ' 周年'}`;
+    }
+    if (isTask && !isArchived) meta += ` · 剩 ${m.workdaysLeft} 个工作日`;
+
+    const lunarHTML = m.lunarText ? `<span class="dot">·</span><span class="lunar">${esc(m.lunarText)}</span>` : '';
+    const sfx = isArchived ? '' : (passed || (isTask && m.workdaysLeft === 0) ? '已经' : '还有');
+
+    return `<button class="day-row" data-id="${m.id}">
+      <span class="row-main">
+        <span class="row-name">${esc(m.title)}${sfx ? `<span class="sfx"> ${sfx}</span>` : ''}</span>
+        <span class="row-meta">${esc(meta)}${lunarHTML}</span>
+      </span>
+      <span class="row-block ${cls}">
+        <span class="num">${n === 0 && !isArchived ? '今天' : n}</span>${unit ? `<span class="unit">${unit}</span>` : ''}
+      </span>
+    </button>`;
+  }
+
+  function sortModels(list, mode) {
+    const arr = list.slice();
+    if (mode === 'name') arr.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'));
+    else if (mode === 'created') arr.sort((a, b) => (b.ev.createdAt || 0) - (a.ev.createdAt || 0));
+    else arr.sort((a, b) => a.sort - b.sort);
+    return arr;
+  }
+
+  /* ---------------- 倒数本 ---------------- */
+  function recentOf(name) {
+    const list = activeEvents()
+      .filter((e) => !name || e.category === name)
+      .map((e) => buildModel(e, TODAY))
+      .filter((m) => (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0))
+      .sort((a, b) => a.sort - b.sort);
+    const m = list[0];
+    if (!m) return '';
+    return `${m.title} 还有 ${m.kind === 'task' ? m.workdaysLeft + ' 个工作日' : m.days + ' 天'}`;
+  }
+
+  function bookRow(id, emoji, name, n, recent, tint) {
+    return `<button class="book-row" data-book="${esc(id)}">
+      <span class="book-ic" style="background:${tint || '#F0F1F3'}">${emoji}</span>
+      <span class="book-name">${esc(name)}</span>
+      <span class="book-count">${n}</span>
+      <span class="book-recent">${esc(recent)}</span>
+      <span class="book-arrow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+      </span>
+    </button>`;
+  }
+
+  function renderBooksView() {
+    const items = books();
+    const all = activeEvents();
+    const counts = {};
+    all.forEach((e) => { counts[e.category] = (counts[e.category] || 0) + 1; });
+
+    const shelf = [`<button class="book-card add" id="btnAddBook"><span class="plus">＋</span><span>添加<br>新倒数本</span></button>`];
+    items.forEach((b) => {
+      shelf.push(`<button class="book-card" data-book="${esc(b.name)}" style="--bk:${b.color}">
+        <span class="bk-emoji">${b.emoji}</span>
+        <span class="bk-name">${esc(b.name)}</span>
+        <span class="bk-count">${counts[b.name] || 0}</span>
+      </button>`);
+    });
+    $('#shelf').innerHTML = shelf.join('');
+
+    const rows = [bookRow('all', '🌍', '全部', all.length, recentOf(null), '#EAF1FE')];
+    items.forEach((b) => {
+      rows.push(bookRow(b.name, b.emoji, b.name, counts[b.name] || 0, recentOf(b.name), b.tint));
+    });
+    rows.push(bookRow('archive', '🗂', '归档与隐藏', state.events.filter((e) => e.archived).length, '', '#F0F1F3'));
+    $('#bookRows').innerHTML = rows.join('');
+  }
+
+  /* ---------------- 提醒 ---------------- */
+  function renderRemindersView() {
+    const models = activeEvents().map((ev) => buildModel(ev, TODAY));
+    const active = models.filter((m) => m.active).sort((a, b) => a.days - b.days);
+    const upcoming = models
+      .filter((m) => !m.active && m.startDate && m.startDate > TODAY && dayDiff(TODAY, m.startDate) <= 7)
+      .sort((a, b) => dayDiff(TODAY, a.startDate) - dayDiff(TODAY, b.startDate))
+      .slice(0, 5);
+
+    const rows = [];
+    for (const m of active) {
+      const right = m.kind === 'task'
+        ? m.workdaysLeft === 0 ? '今天' : `${m.workdaysLeft} 个工作日`
+        : m.days === 0 ? '今天' : `${m.days} 天`;
+      rows.push(`<button class="reminder-item" data-id="${m.id}" style="--cat:${m.catColor}">
+        <span class="ri-rail"></span>
+        <span class="ri-body"><span class="ri-title">${esc(m.title)}</span><span class="ri-sub">${esc(m.dateText)} · ${esc(m.leadText)}</span></span>
+        <span class="ri-days">${esc(right)}</span>
+      </button>`);
+    }
+    for (const m of upcoming) {
+      rows.push(`<button class="reminder-item" data-id="${m.id}" style="--cat:${m.catColor}">
+        <span class="ri-rail" style="opacity:.35"></span>
+        <span class="ri-body"><span class="ri-title">${esc(m.title)}</span><span class="ri-sub">${esc(m.dateText)} · ${esc(m.leadText)}</span></span>
+        <span class="ri-days idle">${dayDiff(TODAY, m.startDate)} 天后</span>
+      </button>`);
+    }
+    $('#reminderList').innerHTML = rows.length
+      ? rows.join('')
+      : '<div class="reminder-empty">暂时没有需要提醒的事项。<br>事件进入提醒窗口后会出现在这里。</div>';
+
+    renderQuarterCards();
+  }
+
+  function quarterCard(year, q) {
+    const end = quarterEnd(year, q);
+    const deadline = lastWorkdayOnOrBefore(end);
+    const lead = state.settings.quarterLeadWorkdays;
+    const start = workdaysBefore(deadline, lead);
+    const left = workdaysBetween(TODAY, deadline);
+    const isCurrent = TODAY >= start && TODAY <= deadline;
+    const passed = deadline < TODAY;
+    const total = Math.max(1, workdaysBetween(new Date(year, (q - 1) * 3, 1), deadline));
+    const done = Math.min(total, workdaysBetween(new Date(year, (q - 1) * 3, 1), TODAY));
+    const pct = passed ? 100 : Math.round((done / total) * 100);
+
+    return `<div class="quarter-item ${isCurrent ? 'is-current' : ''}">
+      <div class="q-label"><span>${year} · Q${q}</span><span class="q-state">${isCurrent ? '提醒中' : passed ? '已结束' : ''}</span></div>
+      <div class="q-date">${fmtShort(deadline)}</div>
+      <div class="q-sub">提醒 ${fmtShort(start)} 起${end.getTime() !== deadline.getTime() ? ' · 季末顺延' : ''}</div>
+      <div class="q-work ${left <= lead && !passed ? 'warn' : ''}">${passed ? '已截止' : left === 0 ? '今天截止' : `还剩 ${left} 个工作日`}</div>
+      <div class="q-bar"><i style="width:${pct}%"></i></div>
+    </div>`;
+  }
+
+  function renderQuarterCards() {
+    const first = currentQuarter(TODAY);
+    let y = first.year, q = first.q;
+    const cards = [];
+    for (let i = 0; i < 4; i++) {
+      cards.push(quarterCard(y, q));
+      q += 1;
+      if (q > 4) { q = 1; y += 1; }
+    }
+    $('#quarterGrid').innerHTML = cards.join('');
+    const lead = state.settings.quarterLeadWorkdays;
+    $('#quarterRuleNote').textContent = lead > 0
+      ? `按季末前 ${lead} 个工作日启动提醒；季末遇非工作日自动顺延。`
+      : '季末当天提醒；季末遇非工作日自动顺延。';
+  }
+
+  /* ---------------- 归档 ---------------- */
+  function renderArchiveView() {
+    const archived = state.events.filter((e) => e.archived).map((e) => buildModel(e, TODAY));
+    $('#archiveList').innerHTML = archived.length
+      ? archived.map((m) => rowHTML(m, { archived: true })).join('')
+      : '<div class="reminder-empty">还没有归档的倒数日。<br>编辑一条记录，点「归档」即可移到这里。</div>';
+  }
+
+  /* ---------------- 弹窗：编辑 ---------------- */
+  let form = { kind: 'anniversary', calendar: 'solar', taskRule: 'quarter' };
+
+  const editModal = $('#editModal');
+  const settingsModal = $('#settingsModal');
+
+  function openModal(el) { el.hidden = false; document.body.style.overflow = 'hidden'; }
+  function closeModal(el) {
+    el.hidden = true;
+    if (editModal.hidden && settingsModal.hidden) document.body.style.overflow = '';
+  }
+
+  function fillSelect(el, items) {
+    el.innerHTML = items.map((it) => `<option value="${it[0]}">${esc(it[1])}</option>`).join('');
+  }
+
+  function initFormOptions() {
+    fillSelect($('#fMonth'), Array.from({ length: 12 }, (_, i) => [i + 1, `${i + 1} 月`]));
+    fillSelect($('#fDay'), Array.from({ length: 31 }, (_, i) => [i + 1, `${i + 1} 日`]));
+    fillSelect($('#fLunarMonth'), LunarCN.MONTH_NAMES.map((n, i) => [i + 1, n]));
+    fillSelect($('#fLunarDay'), LunarCN.DAY_NAMES.map((n, i) => [i + 1, n]));
+    fillSelect($('#fCategory'), books().map((b) => [b.name, `${b.emoji} ${b.name}`]));
+  }
+
+  function setSeg(container, attr, value) {
+    $$(`#${container} button`).forEach((b) => b.classList.toggle('active', b.dataset[attr] === value));
+  }
+
+  function syncFormPanels() {
+    $$('.kind-panel').forEach((p) => { p.hidden = p.dataset.panel !== form.kind; });
+    $('#annivSolarFields').hidden = form.calendar !== 'solar';
+    $('#annivLunarFields').hidden = form.calendar !== 'lunar';
+    $('#taskDateField').hidden = form.taskRule !== 'custom';
+
+    const lead = $('#fLead');
+    if (form.kind === 'task') {
+      $('#leadLabel').textContent = '提前提醒（工作日）';
+      fillSelect(lead, [[0, '截止日当天'], [1, '1 个工作日'], [2, '2 个工作日'], [3, '3 个工作日'], [5, '5 个工作日'], [10, '10 个工作日']]);
+    } else {
+      $('#leadLabel').textContent = '提前提醒';
+      fillSelect(lead, [[0, '当天提醒'], [1, '提前 1 天'], [3, '提前 3 天'], [7, '提前 7 天'], [14, '提前 14 天'], [30, '提前 30 天']]);
+    }
+    $('#quarterHint').hidden = form.taskRule !== 'quarter' || form.kind !== 'task';
+  }
+
+  function openEditor(id) {
+    const ev = id ? state.events.find((e) => e.id === id) : null;
+    $('#editForm').reset();
+    $('#fId').value = ev ? ev.id : '';
+    $('#editTitle').textContent = ev ? '编辑' : '新建';
+    $('#btnDelete').hidden = !ev;
+    $('#btnArchive').hidden = !ev;
+    $('#btnArchive').textContent = ev && ev.archived ? '恢复' : '归档';
+
+    const today = TODAY;
+    form = ev
+      ? { kind: ev.kind, calendar: ev.calendar || 'solar', taskRule: ev.taskRule || 'quarter' }
+      : { kind: 'anniversary', calendar: 'solar', taskRule: 'quarter' };
+
+    setSeg('kindSeg', 'kind', form.kind);
+    setSeg('calendarSeg', 'cal', form.calendar);
+    setSeg('taskSeg', 'rule', form.taskRule);
+    syncFormPanels();
+
+    $('#fTitle').value = ev ? ev.title : '';
+    $('#fCategory').value = ev ? ev.category : (form.kind === 'task' ? '工作' : '纪念');
+    $('#fNote').value = ev ? (ev.note || '') : '';
+
+    if (ev && ev.kind === 'anniversary') {
+      if (ev.calendar === 'lunar') {
+        $('#fLunarMonth').value = ev.month;
+        $('#fLunarDay').value = ev.day;
+        $('#fLunarYear').value = ev.startYear || today.getFullYear();
+        $('#fLeap').checked = !!ev.isLeap;
+      } else {
+        $('#fMonth').value = ev.month;
+        $('#fDay').value = ev.day;
+        $('#fStartYear').value = ev.startYear || today.getFullYear();
+      }
+    } else if (ev && ev.kind === 'countdown') {
+      $('#fDate').value = ev.date;
+    } else if (ev && ev.kind === 'task') {
+      if (ev.taskRule === 'custom') $('#fTaskDate').value = ev.date;
+    } else {
+      $('#fMonth').value = today.getMonth() + 1;
+      $('#fDay').value = today.getDate();
+      $('#fStartYear').value = today.getFullYear();
+      $('#fLunarMonth').value = 8;
+      $('#fLunarDay').value = 15;
+      $('#fLunarYear').value = today.getFullYear();
+      $('#fDate').value = toISO(addDays(today, 30));
+      $('#fTaskDate').value = toISO(addDays(today, 30));
+    }
+
+    const leadValue = ev
+      ? (ev.kind === 'task' ? (ev.leadWorkdays ?? 3) : (ev.leadDays ?? 3))
+      : (form.kind === 'task' ? state.settings.quarterLeadWorkdays : 3);
+    $('#fLead').value = String(leadValue);
+
+    updateLunarHint();
+    openModal(editModal);
+    setTimeout(() => $('#fTitle').focus(), 60);
+  }
+
+  function updateLunarHint() {
+    const y = Number($('#fLunarYear').value);
+    const hint = $('#lunarHint');
+    if (!y) {
+      hint.className = 'hint';
+      hint.textContent = `农历数据覆盖 ${LUNAR_MIN}—${LUNAR_MAX}。小月没有三十时，按当月最后一天（廿九）计算。`;
+      return;
+    }
+    if (!lunarYearOK(y)) {
+      hint.className = 'hint warn';
+      hint.textContent = `农历数据仅覆盖 ${LUNAR_MIN}—${LUNAR_MAX} 年。其余年份可对照香港天文台公历农历对照表补充 lunar-data.js。`;
+      return;
+    }
+    const leap = LunarCN.leapMonth(y);
+    const m = Number($('#fLunarMonth').value);
+    const d = Number($('#fLunarDay').value);
+    const leapNote = leap ? `该年闰${LunarCN.MONTH_NAMES[leap - 1]}` : '该年无闰月';
+    const dim = LunarCN.daysInMonth(y, m, false);
+    const dayNote = d > dim ? `该月为小月（${dim} 天），将按 ${LunarCN.DAY_NAMES[dim - 1]} 计算` : '';
+    hint.className = 'hint';
+    hint.textContent = `${leapNote}。${dayNote || `该月 ${dim} 天。`} 数据范围 ${LUNAR_MIN}—${LUNAR_MAX}。`;
+  }
+
+  function submitForm(e) {
+    e.preventDefault();
+    const title = $('#fTitle').value.trim();
+    if (!title) { toast('给这个日子起个名字'); $('#fTitle').focus(); return; }
+
+    const base = {
+      title,
+      kind: form.kind,
+      category: $('#fCategory').value,
+      note: $('#fNote').value.trim()
+    };
+    const editing = state.events.find((x) => x.id === $('#fId').value);
+
+    if (form.kind === 'anniversary') {
+      base.calendar = form.calendar;
+      if (form.calendar === 'solar') {
+        base.month = Number($('#fMonth').value);
+        base.day = Number($('#fDay').value);
+        const sy = Number($('#fStartYear').value);
+        base.startYear = sy >= 1900 && sy <= 2100 ? sy : TODAY.getFullYear();
+        base.leadDays = Number($('#fLead').value);
+      } else {
+        base.month = Number($('#fLunarMonth').value);
+        base.day = Number($('#fLunarDay').value);
+        base.isLeap = $('#fLeap').checked;
+        const sy = Number($('#fLunarYear').value);
+        if (!lunarYearOK(sy)) {
+          toast(`农历起始年需在 ${LUNAR_MIN}—${LUNAR_MAX} 之间`);
+          $('#fLunarYear').focus();
+          return;
+        }
+        base.startYear = sy;
+        base.leadDays = Number($('#fLead').value);
+        if (base.isLeap && LunarCN.leapMonth(sy) !== base.month) {
+          toast('该年没有这个闰月，已按平月保存');
+          base.isLeap = false;
+        }
+        const dim = LunarCN.daysInMonth(sy, base.month, false);
+        if (base.day > dim) base.day = dim;
+      }
+    } else if (form.kind === 'countdown') {
+      if (!$('#fDate').value) { toast('请选择目标日期'); return; }
+      base.date = $('#fDate').value;
+      base.leadDays = Number($('#fLead').value);
+    } else {
+      base.taskRule = form.taskRule;
+      base.leadWorkdays = Number($('#fLead').value);
+      if (form.taskRule === 'custom') {
+        if (!$('#fTaskDate').value) { toast('请选择截止日期'); return; }
+        base.date = $('#fTaskDate').value;
+      }
+    }
+
+    if (editing) {
+      Object.assign(editing, base, { createdAt: editing.createdAt || Date.now() });
+    } else {
+      state.events.push(Object.assign({ id: uid(), createdAt: Date.now() }, base));
+    }
+    save();
+    render();
+    closeModal(editModal);
+    toast(editing ? '已保存' : '已添加');
+  }
+
+  function deleteEvent(id) {
+    const ev = state.events.find((e) => e.id === id);
+    if (!ev) return;
+    if (!confirm(`删除「${ev.title}」？`)) return;
+    state.events = state.events.filter((e) => e.id !== id);
+    save();
+    render();
+    closeModal(editModal);
+    toast('已删除');
+  }
+
+  /* ---------------- 设置 ---------------- */
+  function openSettings() {
+    const s = state.settings;
+    $('#setQuarterLead').value = String(s.quarterLeadWorkdays);
+    $('#setUseAuto').checked = !!s.useAutoHolidays;
+    $('#setHolidays').value = s.extraHolidays.join(', ');
+    $('#setWorkdays').value = s.extraWorkdays.join(', ');
+    $('#dataRangeNote').textContent = `农历数据 ${LUNAR_MIN}—${LUNAR_MAX} 年（内置），其余年份可对照香港天文台数据补充。数据保存在本机浏览器。`;
+    updateNotifyUI();
+    openModal(settingsModal);
+  }
+
+  function parseDateList(text) {
+    return text.split(/[,，\s]+/).map((x) => x.trim()).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
+  }
+
+  function saveSettings() {
+    state.settings.quarterLeadWorkdays = Number($('#setQuarterLead').value);
+    state.settings.useAutoHolidays = $('#setUseAuto').checked;
+    state.settings.extraHolidays = parseDateList($('#setHolidays').value);
+    state.settings.extraWorkdays = parseDateList($('#setWorkdays').value);
+    holidayCache.clear();
+    save();
+    render();
+  }
+
+  function exportData() {
+    const text = JSON.stringify(state, null, 2);
+    if (window.AndroidBridge && AndroidBridge.saveText) {
+      AndroidBridge.saveText(`刻度备份-${toISO(TODAY)}.json`, text);
+      toast('已导出备份');
+      return;
+    }
+    const blob = new Blob([text], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `刻度备份-${toISO(TODAY)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('已导出备份');
+  }
+
+  function importData(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const d = JSON.parse(reader.result);
+        if (!d || !Array.isArray(d.events)) throw new Error('格式不正确');
+        state.events = d.events;
+        state.books = Array.isArray(d.books) ? d.books : null;
+        state.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+        save();
+        render();
+        closeModal(settingsModal);
+        toast(`已导入 ${state.events.length} 条记录`);
+      } catch (err) {
+        toast('导入失败：' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  /* ---------------- 通知 ---------------- */
+  const IS_APP = !!(window.AndroidBridge && window.AndroidBridge.saveText);
+
+  function notifySupported() {
+    return !IS_APP && typeof window.Notification !== 'undefined' && location.protocol !== 'file:';
+  }
+
+  function updateNotifyUI() {
+    const el = $('#notifyState');
+    const tool = $('#toolNotifyState');
+    if (!notifySupported()) {
+      el.textContent = IS_APP ? 'App 内提醒' : (location.protocol === 'file:' ? '本地文件模式下不可用' : '浏览器不支持');
+      el.className = 'set-state ' + (IS_APP ? 'on' : 'blocked');
+      if (tool) tool.textContent = IS_APP ? '提醒中心' : '通知不可用';
+      $('#btnRequestNotify').hidden = true;
+      if (IS_APP) $('#btnTestNotify').hidden = true;
+      return;
+    }
+    const p = Notification.permission;
+    el.textContent = p === 'granted' ? '已开启' : p === 'denied' ? '已被浏览器拒绝' : '未开启';
+    el.className = 'set-state ' + (p === 'granted' ? 'on' : p === 'denied' ? 'blocked' : '');
+    if (tool) tool.textContent = p === 'granted' ? '通知已开' : '通知';
+    $('#btnRequestNotify').textContent = p === 'granted' ? '重新授权' : '开启通知';
+  }
+
+  async function requestNotify() {
+    if (!notifySupported()) {
+      toast('本地文件或当前浏览器不支持系统通知，请用右侧提醒中心查看');
+      return;
+    }
+    try {
+      const p = await Notification.requestPermission();
+      updateNotifyUI();
+      if (p === 'granted') { toast('通知已开启'); pushTodayNotifications(); }
+    } catch (e) { toast('通知授权失败'); }
+  }
+
+  function pushTodayNotifications(force = false) {
+    if (!notifySupported() || Notification.permission !== 'granted') return;
+    const key = 'kedu-notified-' + toISO(TODAY);
+    let sent = [];
+    try { sent = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { sent = []; }
+    const models = state.events.map((ev) => buildModel(ev, TODAY));
+    const actives = models.filter((m) => m.active || (m.kind === 'task' ? m.workdaysLeft === 0 : m.days === 0));
+    let count = 0;
+    for (const m of actives) {
+      if (!force && sent.includes(m.id)) continue;
+      const body = m.kind === 'task'
+        ? `${m.dateText} 截止，还剩 ${m.workdaysLeft} 个工作日`
+        : m.days === 0 ? '就是今天' : `还有 ${m.days} 天 · ${m.dateText}`;
+      try { new Notification('刻度 · ' + m.title, { body, tag: m.id }); count++; } catch (e) { /* 忽略 */ }
+      if (!sent.includes(m.id)) sent.push(m.id);
+    }
+    try { localStorage.setItem(key, JSON.stringify(sent)); } catch (e) { /* 忽略 */ }
+    if (count) toast(`已推送 ${count} 条提醒`);
+    else toast('今天没有新的提醒');
+  }
+
+  function testNotify() {
+    if (!notifySupported() || Notification.permission !== 'granted') {
+      toast('请先开启通知');
+      return;
+    }
+    try { new Notification('刻度 · 测试通知', { body: '通知工作正常，今天是 ' + fmtCN(TODAY) }); }
+    catch (e) { toast('通知发送失败'); }
+  }
+
+  /* ---------------- Toast ---------------- */
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 2400);
+  }
+
+  /* ---------------- 视图与操作 ---------------- */
+  const calcModal = $('#calcModal');
+  const guideModal = $('#guideModal');
+
+  function switchView(view) {
+    ui.view = view;
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function addBook() {
+    const raw = prompt('给新的倒数本起个名字（最多 8 个字）');
+    if (raw == null) return;
+    const name = raw.trim().slice(0, 8);
+    if (!name) return;
+    if (books().some((b) => b.name === name)) { toast('已经有同名的倒数本了'); return; }
+    const p = BOOK_PALETTE[books().length % BOOK_PALETTE.length];
+    const emoji = BOOK_EMOJI[books().length % BOOK_EMOJI.length];
+    state.books.push({ name, emoji, color: p.color, tint: p.tint });
+    save();
+    render();
+    toast(`已添加「${name}」`);
+  }
+
+  function setArchived(id, val) {
+    const ev = state.events.find((e) => e.id === id);
+    if (!ev) return;
+    ev.archived = val;
+    if (!val && ui.view === 'archive') ui.view = 'list';
+    save();
+    render();
+    closeModal(editModal);
+    toast(val ? '已归档，可在「归档与隐藏」里找回' : '已恢复到清单');
+  }
+
+  function openCalc() {
+    $('#calcDate').value = toISO(TODAY);
+    runCalc();
+    openModal(calcModal);
+  }
+
+  function runCalc() {
+    const v = $('#calcDate').value;
+    if (!v) return;
+    const d = fromISO(v);
+    const diff = dayDiff(TODAY, d);
+    const wd = diff >= 0 ? workdaysBetween(TODAY, d) : workdaysBetween(d, TODAY);
+    const lunar = LunarCN.solarToLunar(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    const lunarText = lunar
+      ? LunarCN.describe(lunar.year, lunar.month, lunar.day, lunar.isLeap)
+      : '农历超出 1980—2050 范围';
+    $('#calcOut').innerHTML = `<b>${Math.abs(diff)}</b> 天<span class="muted">（${diff >= 0 ? '之后' : '之前'}）</span><br>
+      ${fmtCN(d)} ${weekday(d)}<br>
+      <span class="muted">${lunarText} · ${wd} 个工作日</span>`;
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  function bind() {
+    $('#btnAdd').addEventListener('click', () => openEditor(null));
+    $('#btnAddTop').addEventListener('click', () => openEditor(null));
+    $('#btnEmptyAdd').addEventListener('click', () => openEditor(null));
+    $('#btnSettings').addEventListener('click', openSettings);
+    $('#btnArchiveTop').addEventListener('click', () => switchView('archive'));
+    $('#btnTabSettings').addEventListener('click', openSettings);
+
+    $$('.tab-item[data-view]').forEach((t) => {
+      t.addEventListener('click', () => switchView(t.dataset.view));
+    });
+
+    $('#chips').addEventListener('click', (e) => {
+      const c = e.target.closest('.chip');
+      if (!c) return;
+      ui.book = c.dataset.book;
+      render();
+    });
+
+    $('#dayList').addEventListener('click', (e) => {
+      const row = e.target.closest('.day-row');
+      if (row) openEditor(row.dataset.id);
+    });
+    $('#archiveList').addEventListener('click', (e) => {
+      const row = e.target.closest('.day-row');
+      if (row) openEditor(row.dataset.id);
+    });
+    $('#shelf').addEventListener('click', (e) => {
+      if (e.target.closest('#btnAddBook')) { addBook(); return; }
+      const c = e.target.closest('.book-card[data-book]');
+      if (c) { ui.book = c.dataset.book; switchView('list'); }
+    });
+    $('#bookRows').addEventListener('click', (e) => {
+      const r = e.target.closest('.book-row');
+      if (!r) return;
+      if (r.dataset.book === 'archive') switchView('archive');
+      else { ui.book = r.dataset.book; switchView('list'); }
+    });
+    $('#reminderList').addEventListener('click', (e) => {
+      const it = e.target.closest('.reminder-item');
+      if (it) openEditor(it.dataset.id);
+    });
+
+    $('#btnToolsCalc').addEventListener('click', openCalc);
+    $('#btnToolsQuarter').addEventListener('click', () => switchView('reminders'));
+    $('#btnToolsNotify').addEventListener('click', () => {
+      if (notifySupported() && Notification.permission === 'granted') pushTodayNotifications();
+      else requestNotify();
+    });
+    $('#btnToolsGuide').addEventListener('click', () => openModal(guideModal));
+    $('#calcDate').addEventListener('change', runCalc);
+
+    // 弹窗关闭
+    $$('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal($('#' + b.dataset.close))));
+    const masks = [editModal, settingsModal, calcModal, guideModal];
+    masks.forEach((mask) => {
+      mask.addEventListener('mousedown', (e) => { if (e.target === mask) closeModal(mask); });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      for (const mask of masks) if (!mask.hidden) { closeModal(mask); break; }
+    });
+
+    // 编辑表单
+    $('#editForm').addEventListener('submit', submitForm);
+    $('#btnDelete').addEventListener('click', () => deleteEvent($('#fId').value));
+    $('#btnArchive').addEventListener('click', () => {
+      const ev = state.events.find((x) => x.id === $('#fId').value);
+      if (ev) setArchived(ev.id, !ev.archived);
+    });
+    $('#kindSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-kind]');
+      if (!b) return;
+      form.kind = b.dataset.kind;
+      setSeg('kindSeg', 'kind', form.kind);
+      syncFormPanels();
+      $('#fLead').value = String(form.kind === 'task' ? state.settings.quarterLeadWorkdays : 3);
+    });
+    $('#calendarSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-cal]');
+      if (!b) return;
+      form.calendar = b.dataset.cal;
+      setSeg('calendarSeg', 'cal', form.calendar);
+      syncFormPanels();
+      updateLunarHint();
+    });
+    $('#taskSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-rule]');
+      if (!b) return;
+      form.taskRule = b.dataset.rule;
+      setSeg('taskSeg', 'rule', form.taskRule);
+      syncFormPanels();
+    });
+    ['fLunarYear', 'fLunarMonth', 'fLunarDay'].forEach((id) => {
+      $('#' + id).addEventListener('change', updateLunarHint);
+    });
+    $('#fMonth').addEventListener('change', () => {
+      const m = Number($('#fMonth').value);
+      const dim = daysInSolarMonth(2024, m);
+      if (Number($('#fDay').value) > dim) $('#fDay').value = dim;
+    });
+
+    // 设置
+    $('#setQuarterLead').addEventListener('change', saveSettings);
+    $('#setUseAuto').addEventListener('change', saveSettings);
+    $('#setHolidays').addEventListener('blur', saveSettings);
+    $('#setWorkdays').addEventListener('blur', saveSettings);
+    $('#btnExport').addEventListener('click', exportData);
+    $('#btnImport').addEventListener('click', () => $('#importFile').click());
+    $('#importFile').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) importData(e.target.files[0]);
+      e.target.value = '';
+    });
+    $('#btnReset').addEventListener('click', () => {
+      if (!confirm('清空所有倒数日与设置？此操作不可撤销。')) return;
+      state = { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
+      save(); render(); closeModal(settingsModal); toast('已清空');
+    });
+    $('#btnRequestNotify').addEventListener('click', requestNotify);
+    $('#btnTestNotify').addEventListener('click', testNotify);
+
+    // 跨天刷新
+    setInterval(() => {
+      const now = startOfDay(new Date());
+      if (now.getTime() !== TODAY.getTime()) { TODAY = now; holidayCache.clear(); render(); }
+    }, 60 * 1000);
+  }
+
+  /* ---------------- Android 返回键 ---------------- */
+  window.__androidBack = function () {
+    if (!editModal.hidden) { closeModal(editModal); return true; }
+    if (!settingsModal.hidden) { closeModal(settingsModal); return true; }
+    if (!calcModal.hidden) { closeModal(calcModal); return true; }
+    if (guideModal && !guideModal.hidden) { closeModal(guideModal); return true; }
+    if (ui.view !== 'list') { switchView('list'); return true; }
+    return false;
+  };
+
+  /* ---------------- 启动 ---------------- */
+  initFormOptions();
+  bind();
+  render();
+  updateNotifyUI();
+  pushTodayNotifications();
+
+  // 首次使用提示
+  let greeted = false;
+  try { greeted = !!localStorage.getItem(STORE_KEY + '-greeted'); } catch (e) { greeted = true; }
+  if (state.events.length && !greeted) {
+    setTimeout(() => toast('已放入 6 条示例，点任意一行即可编辑或删除'), 600);
+    try { localStorage.setItem(STORE_KEY + '-greeted', '1'); } catch (e) { /* 忽略 */ }
+  }
+})();

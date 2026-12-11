@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>刻度 · 倒数日</title>
+<meta name="theme-color" content="#2E7CF6">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- 顶部蓝色栏 -->
+  <header class="appbar">
+    <button class="ab-btn" id="btnArchiveTop" title="归档与隐藏" aria-label="归档与隐藏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h18v12H3zM3 8l2.2-3h13.6L21 8M10 12h4"/></svg>
+    </button>
+    <h1 class="ab-title" id="appbarTitle">倒数日</h1>
+    <div class="ab-actions">
+      <button class="ab-btn" id="btnSettings" title="设置" aria-label="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.88.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.33-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"/></svg>
+      </button>
+      <button class="ab-btn" id="btnAddTop" title="新建" aria-label="新建">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="screen">
+
+    <!-- ========== 倒数日列表 ========== -->
+    <section id="viewList">
+      <div class="headline" id="headline">
+        <div class="hl-left">
+          <div class="hl-title" id="hlTitle">—</div>
+          <div class="hl-sub" id="hlSub">—</div>
+        </div>
+        <div class="hl-right">
+          <span class="hl-num" id="hlNum">—</span>
+          <span class="hl-tag" id="hlTag">天</span>
+        </div>
+      </div>
+
+      <div class="chips" id="chips"></div>
+
+      <div class="day-list" id="dayList"></div>
+
+      <div class="empty-state" id="emptyState" hidden>
+        <div class="empty-illust">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="8" y="12" width="32" height="28" rx="4"/><path d="M16 8v8M32 8v8M8 21h32M18 28h4M26 28h4M18 34h4"/></svg>
+        </div>
+        <h3>还没有倒数日</h3>
+        <p>添加一个值得期待的日子，它会在这里排成清单。</p>
+        <button class="btn btn-primary btn-sm" id="btnEmptyAdd">新建倒数日</button>
+      </div>
+
+      <p class="sync-note" id="syncNote">—</p>
+    </section>
+
+    <!-- ========== 倒数本 ========== -->
+    <section id="viewBooks" hidden>
+      <div class="shelf" id="shelf"></div>
+      <div class="book-rows" id="bookRows"></div>
+      <div class="tools">
+        <button class="tool" id="btnToolsCalc">
+          <span class="tool-ic t-blue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h.01M8 16h2M12 16h2M16 16h.01"/></svg>
+          </span>
+          <span>日期计算器</span>
+        </button>
+        <button class="tool" id="btnToolsQuarter">
+          <span class="tool-ic t-orange">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </span>
+          <span>季末工作日</span>
+        </button>
+        <button class="tool" id="btnToolsNotify">
+          <span class="tool-ic t-green">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          </span>
+          <span class="tool-state" id="toolNotifyState">通知</span>
+        </button>
+        <button class="tool" id="btnToolsGuide">
+          <span class="tool-ic t-purple">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2Z"/><path d="M8 7h7M8 11h7"/></svg>
+          </span>
+          <span>使用说明</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ========== 提醒 ========== -->
+    <section id="viewReminders" hidden>
+      <div class="section-title">提醒中心</div>
+      <div class="reminder-list" id="reminderList"></div>
+      <div class="section-title">季度末 · 工作日倒数</div>
+      <p class="section-desc" id="quarterRuleNote">—</p>
+      <div class="quarter-grid" id="quarterGrid"></div>
+    </section>
+
+    <!-- ========== 归档 ========== -->
+    <section id="viewArchive" hidden>
+      <div class="section-title">归档与隐藏</div>
+      <p class="section-desc">归档后的倒数日不会出现在清单里，但仍会保留。</p>
+      <div class="day-list" id="archiveList"></div>
+    </section>
+  </main>
+
+  <!-- 底部导航 -->
+  <nav class="tabbar">
+    <button class="tab-item active" data-view="list">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M7 14h3M7 17h3M14 14h3"/></svg>
+      <span>倒数日</span>
+    </button>
+    <button class="tab-item" data-view="books">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3Z"/><path d="M5 18a3 3 0 0 1 3-3h11"/></svg>
+      <span>倒数本</span>
+    </button>
+    <button class="tab-fab" id="btnAdd" aria-label="新建">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button class="tab-item" data-view="reminders">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+      <span>提醒</span>
+    </button>
+    <button class="tab-item" id="btnTabSettings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M4 12a8 8 0 0 1 .6-3l2.2.6a6 6 0 0 1 1.6-1.6l-.6-2.2a8 8 0 0 1 6 0l-.6 2.2a6 6 0 0 1 1.6 1.6l2.2-.6a8 8 0 0 1 0 6l-2.2-.6a6 6 0 0 1-1.6 1.6l.6 2.2a8 8 0 0 1-6 0l.6-2.2a6 6 0 0 1-1.6-1.6l-2.2.6A8 8 0 0 1 4 12Z"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+</div>
+
+<!-- ========== 编辑弹窗 ========== -->
+<div class="modal-mask" id="editModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <div class="modal-head">
+      <h2 id="editTitle">新建</h2>
+      <button class="icon-btn" data-close="editModal" aria-label="关闭">✕</button>
+    </div>
+    <form id="editForm" class="modal-body" novalidate>
+      <input type="hidden" id="fId">
+      <div class="field">
+        <label for="fTitle">名称 <em>*</em></label>
+        <input type="text" id="fTitle" maxlength="40" placeholder="例如：结婚纪念日 / 项目上线 / 季度结账" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <span class="label">类型</span>
+        <div class="segmented" id="kindSeg">
+          <button type="button" data-kind="anniversary" class="active">纪念日 / 周年</button>
+          <button type="button" data-kind="countdown">倒数日</button>
+          <button type="button" data-kind="task">工作事务</button>
+        </div>
+      </div>
+
+      <div class="kind-panel" data-panel="anniversary">
+        <div class="field">
+          <span class="label">历法</span>
+          <div class="segmented segmented-sm" id="calendarSeg">
+            <button type="button" data-cal="solar" class="active">公历</button>
+            <button type="button" data-cal="lunar">农历</button>
+          </div>
+        </div>
+        <div class="grid-3" id="annivSolarFields">
+          <div class="field"><label for="fMonth">月</label><select id="fMonth"></select></div>
+          <div class="field"><label for="fDay">日</label><select id="fDay"></select></div>
+          <div class="field"><label for="fStartYear">起始年份</label><input type="number" id="fStartYear" min="1900" max="2100" placeholder="算周年"></div>
+        </div>
+        <div id="annivLunarFields" hidden>
+          <div class="grid-3">
+            <div class="field"><label for="fLunarMonth">农历月</label><select id="fLunarMonth"></select></div>
+            <div class="field"><label for="fLunarDay">农历日</label><select id="fLunarDay"></select></div>
+            <div class="field"><label for="fLunarYear">起始农历年</label><input type="number" id="fLunarYear" min="1980" max="2050" placeholder="如 1990"></div>
+          </div>
+          <label class="checkline"><input type="checkbox" id="fLeap"> 闰月（仅该年有此闰月时生效，否则按平月）</label>
+          <p class="hint" id="lunarHint">—</p>
+        </div>
+      </div>
+
+      <div class="kind-panel" data-panel="countdown" hidden>
+        <div class="field"><label for="fDate">目标日期</label><input type="date" id="fDate"></div>
+      </div>
+
+      <div class="kind-panel" data-panel="task" hidden>
+        <div class="field">
+          <span class="label">触发方式</span>
+          <div class="segmented segmented-sm" id="taskSeg">
+            <button type="button" data-rule="quarter" class="active">每季度末</button>
+            <button type="button" data-rule="custom">指定日期</button>
+          </div>
+        </div>
+        <p class="hint" id="quarterHint">季度末（3/31、6/30、9/30、12/31）自动顺延到最近工作日，在截止前 N 个工作日提醒。</p>
+        <div class="field" id="taskDateField" hidden><label for="fTaskDate">截止日期</label><input type="date" id="fTaskDate"></div>
+      </div>
+
+      <div class="field" id="leadField">
+        <label for="fLead" id="leadLabel">提前提醒</label>
+        <select id="fLead"></select>
+      </div>
+
+      <div class="grid-2">
+        <div class="field"><label for="fCategory">倒数本</label><select id="fCategory"></select></div>
+        <div class="field"><label for="fNote">备注</label><input type="text" id="fNote" maxlength="80" placeholder="可选"></div>
+      </div>
+
+      <div class="modal-foot">
+        <button type="button" class="btn btn-danger-ghost" id="btnDelete" hidden>删除</button>
+        <button type="button" class="btn btn-ghost" id="btnArchive" hidden>归档</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" data-close="editModal">取消</button>
+        <button type="submit" class="btn btn-primary" id="btnSave">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ========== 设置 ========== -->
+<div class="modal-mask" id="settingsModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="modal-head">
+      <h2 id="setTitle">设置</h2>
+      <button class="icon-btn" data-close="settingsModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <section class="set-block">
+        <h3>提醒通知</h3>
+        <p class="set-desc">打开页面时会检查今天的提醒。浏览器通知需授权，未授权也能在「提醒」页查看。</p>
+        <div class="set-row">
+          <span class="set-state" id="notifyState">未开启</span>
+          <span class="spacer"></span>
+          <button class="btn btn-ghost btn-sm" id="btnTestNotify">测试通知</button>
+          <button class="btn btn-primary btn-sm" id="btnRequestNotify">开启通知</button>
+        </div>
+      </section>
+
+      <section class="set-block">
+        <h3>季度末提醒</h3>
+        <div class="set-row">
+          <label for="setQuarterLead">提前几个工作日提醒</label>
+          <span class="spacer"></span>
+          <select id="setQuarterLead" class="mini-select">
+            <option value="0">截止日当天</option>
+            <option value="1">1 个工作日</option>
+            <option value="2">2 个工作日</option>
+            <option value="3">3 个工作日</option>
+            <option value="5">5 个工作日</option>
+            <option value="10">10 个工作日</option>
+          </select>
+        </div>
+        <p class="set-desc">同时作为新建「季度末事务」的默认值，单个事务可单独设置。</p>
+      </section>
+
+      <section class="set-block">
+        <h3>工作日规则</h3>
+        <label class="checkline"><input type="checkbox" id="setUseAuto"> 自动排除中国法定节假日（元旦、春节、清明、劳动节、端午、中秋、国庆）</label>
+        <p class="set-desc">节假日按年份推算：公历节日用固定日期，农历节日用农历数据换算。不预测临时调休，补班请写在下方。</p>
+        <div class="field"><label for="setHolidays">额外休息日</label><textarea id="setHolidays" rows="2" placeholder="YYYY-MM-DD，逗号或换行分隔"></textarea></div>
+        <div class="field"><label for="setWorkdays">调休补班日（算工作日）</label><textarea id="setWorkdays" rows="2" placeholder="YYYY-MM-DD，逗号或换行分隔"></textarea></div>
+      </section>
+
+      <section class="set-block">
+        <h3>数据</h3>
+        <div class="set-row">
+          <button class="btn btn-ghost btn-sm" id="btnExport">导出备份</button>
+          <button class="btn btn-ghost btn-sm" id="btnImport">导入备份</button>
+          <span class="spacer"></span>
+          <button class="btn btn-danger-ghost btn-sm" id="btnReset">清空</button>
+        </div>
+        <p class="set-desc" id="dataRangeNote">—</p>
+      </section>
+
+      <div class="modal-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-primary" data-close="settingsModal">完成</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 日期计算器 ========== -->
+<div class="modal-mask" id="calcModal" hidden>
+  <div class="modal modal-sm" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>日期计算器</h2>
+      <button class="icon-btn" data-close="calcModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label for="calcDate">选一个日期</label><input type="date" id="calcDate"></div>
+      <div class="calc-out" id="calcOut">—</div>
+      <p class="hint" id="calcHint">同时显示相隔天数与工作日数（按内置节假日规则）。</p>
+      <div class="modal-foot"><span class="spacer"></span><button class="btn btn-primary" data-close="calcModal">完成</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 使用说明 ========== -->
+<div class="modal-mask" id="guideModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>使用说明</h2>
+      <button class="icon-btn" data-close="guideModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <section class="set-block">
+        <h3>三种记录</h3>
+        <p class="set-desc"><b>纪念日 / 周年</b>：每年重复，支持公历与农历，自动算「第 N 周年」，小月没有三十时按廿九。<br>
+        <b>倒数日</b>：一次性目标日，到期后显示「已经 N 天」。<br>
+        <b>工作事务</b>：按季度末或指定日期，提前 N 个工作日提醒，自动跳过周末与法定节假日。</p>
+      </section>
+      <section class="set-block">
+        <h3>季度末怎么算</h3>
+        <p class="set-desc">季度末为 3/31、6/30、9/30、12/31；若当天不是工作日，顺延到之前最近的工作日。例如季末是周六，截止日按周五算。</p>
+      </section>
+      <section class="set-block">
+        <h3>农历范围</h3>
+        <p class="set-desc" id="guideLunarRange">农历数据 1980—2050，其余年份可对照香港天文台公历农历对照表补充。</p>
+      </section>
+      <div class="modal-foot"><span class="spacer"></span><button class="btn btn-primary" data-close="guideModal">知道了</button></div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="importFile" accept="application/json" hidden>
+<div class="toast" id="toast" hidden></div>
+
+<script src="lunar-data.js"></script>
+<script src="lunar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
