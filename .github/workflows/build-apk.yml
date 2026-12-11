@@ -24,20 +24,33 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 配置 Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: 安装构建工具
+      # GitHub 的 ubuntu runner 已预装 Android SDK，无需 android-actions/setup-android：
+      # 该 action v3 会执行 `sdkmanager tools`，而该包已被 Google 移除，必然失败。
+      - name: 准备 Android SDK 组件
         run: |
-          sdkmanager --install "platforms;android-34" "build-tools;35.0.0"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "SDK=$SDK"
+          export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
+          SDKMANAGER="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-34" "build-tools;35.0.0" || true
+          echo "--- 已装 build-tools ---"; ls "$SDK/build-tools" || true
+          echo "--- 已装 platforms ---";  ls "$SDK/platforms"  || true
+          test -x "$SDK/build-tools/35.0.0/aapt2"      || { echo "缺少 aapt2 (build-tools;35.0.0)"; exit 1; }
+          test -f "$SDK/platforms/android-34/android.jar" || { echo "缺少 android.jar (platforms;android-34)"; exit 1; }
 
       - name: 构建
         run: |
           chmod +x android/build.sh
-          ./android/build.sh
+          BT_VER=35.0.0 PLATFORM=android-34 ./android/build.sh
           ls -l dist/
           cd dist && sha256sum kedu-*.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: 校验签名与对齐
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          "$SDK/build-tools/35.0.0/apksigner" verify --print-certs dist/kedu-1.0.0.apk | head -5
+          "$SDK/build-tools/35.0.0/zipalign" -c -p -v 4 dist/kedu-1.0.0.apk | tail -2
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
