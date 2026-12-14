@@ -31,3 +31,25 @@ jobs:
 
       - name: Android Manifest XML 检查
         run: python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.xml'); print('AndroidManifest.xml OK')"
+
+      - name: 准备 Android SDK
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-34" "build-tools;35.0.0"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: 编译 Android Java 源码（不签名、不生成 APK）
+        run: |
+          SDK="$ANDROID_SDK_ROOT"
+          BT="$SDK/build-tools/35.0.0"
+          PLATFORM="$SDK/platforms/android-34/android.jar"
+          mkdir -p /tmp/kedu-gen /tmp/kedu-classes
+          "$BT/aapt2" compile --dir android/res -o /tmp/kedu-res.zip
+          "$BT/aapt2" link -o /tmp/kedu-base.apk -I "$PLATFORM" \\
+            --manifest android/AndroidManifest.xml --java /tmp/kedu-gen \\
+            --auto-add-overlay /tmp/kedu-res.zip
+          find android/src /tmp/kedu-gen -name '*.java' > /tmp/kedu-sources.txt
+          javac -encoding UTF-8 --release 8 -Xlint:-options \\
+            -classpath "$PLATFORM" -d /tmp/kedu-classes @/tmp/kedu-sources.txt
