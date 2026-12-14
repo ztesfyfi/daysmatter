@@ -1126,7 +1126,7 @@
       if (tool) tool.textContent = granted ? '系统提醒' : '开启通知';
       $('#btnRequestNotify').hidden = granted;
       $('#btnRequestNotify').textContent = '开启通知权限';
-      $('#btnTestNotify').hidden = true;
+      $('#btnTestNotify').hidden = !granted;
       $('#btnExactAlarm').hidden = exact;
       return;
     }
@@ -1187,6 +1187,15 @@
   }
 
   function testNotify() {
+    if (IS_APP) {
+      if (AndroidBridge.hasNotificationPermission && !AndroidBridge.hasNotificationPermission()) {
+        toast('请先开启通知权限');
+        return;
+      }
+      if (AndroidBridge.testNotification) AndroidBridge.testNotification();
+      else toast('当前版本暂不支持测试通知');
+      return;
+    }
     if (!notifySupported() || Notification.permission !== 'granted') {
       toast('请先开启通知');
       return;
