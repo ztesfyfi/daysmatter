@@ -47,9 +47,9 @@ jobs:
           PLATFORM="$SDK/platforms/android-34/android.jar"
           mkdir -p /tmp/kedu-gen /tmp/kedu-classes
           "$BT/aapt2" compile --dir android/res -o /tmp/kedu-res.zip
-          "$BT/aapt2" link -o /tmp/kedu-base.apk -I "$PLATFORM" \\
-            --manifest android/AndroidManifest.xml --java /tmp/kedu-gen \\
+          "$BT/aapt2" link -o /tmp/kedu-base.apk -I "$PLATFORM" \
+            --manifest android/AndroidManifest.xml --java /tmp/kedu-gen \
             --auto-add-overlay /tmp/kedu-res.zip
           find android/src /tmp/kedu-gen -name '*.java' > /tmp/kedu-sources.txt
-          javac -encoding UTF-8 --release 8 -Xlint:-options \\
+          javac -encoding UTF-8 --release 8 -Xlint:-options \
             -classpath "$PLATFORM" -d /tmp/kedu-classes @/tmp/kedu-sources.txt
