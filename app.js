@@ -1124,8 +1124,8 @@
       el.textContent = !granted ? '需要通知权限' : exact ? '原生提醒已启用' : '提醒可用 · 非精确模式';
       el.className = 'set-state ' + (granted ? 'on' : 'blocked');
       if (tool) tool.textContent = granted ? '系统提醒' : '开启通知';
-      $('#btnRequestNotify').hidden = false;
-      $('#btnRequestNotify').textContent = granted ? '通知权限已授权' : '开启通知权限';
+      $('#btnRequestNotify').hidden = granted;
+      $('#btnRequestNotify').textContent = '开启通知权限';
       $('#btnTestNotify').hidden = true;
       $('#btnExactAlarm').hidden = exact;
       return;
@@ -1394,6 +1394,9 @@
   }
 
   /* ---------------- Android 返回键 ---------------- */
+  window.updateNotifyUI = updateNotifyUI;
+  window.syncNativeReminders = syncNativeReminders;
+
   window.__androidBack = function () {
     if (!editModal.hidden) { closeModal(editModal); return true; }
     if (!settingsModal.hidden) { closeModal(settingsModal); return true; }
