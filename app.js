@@ -103,6 +103,22 @@
            !Number.isInteger(ev.day) || ev.day < 1 || ev.day > (ev.calendar === 'solar' ? 31 : 30))) {
         throw new Error('纪念日日期格式无效：' + ev.title);
       }
+      if (ev.kind !== 'task' && ev.leadDays != null &&
+          (!Number.isInteger(Number(ev.leadDays)) || Number(ev.leadDays) < 0 || Number(ev.leadDays) > 30)) {
+        throw new Error('提前提醒天数无效：' + ev.title);
+      }
+      if (ev.kind === 'task') {
+        if (!['quarter', 'custom'].includes(ev.taskRule)) {
+          throw new Error('工作事务规则无效：' + ev.title);
+        }
+        if (ev.taskRule === 'custom' && !isValidISODate(ev.date)) {
+          throw new Error('工作事务截止日期无效：' + ev.title);
+        }
+        if (ev.leadWorkdays != null &&
+            (!Number.isInteger(Number(ev.leadWorkdays)) || Number(ev.leadWorkdays) < 0 || Number(ev.leadWorkdays) > 10)) {
+          throw new Error('工作事务提前提醒工作日数无效：' + ev.title);
+        }
+      }
     }
     if (d.books != null && (!Array.isArray(d.books) ||
         d.books.some((b) => !b || typeof b !== 'object' || typeof b.name !== 'string' || !b.name.trim()))) {
