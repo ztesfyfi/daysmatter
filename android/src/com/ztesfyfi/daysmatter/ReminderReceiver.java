@@ -10,10 +10,12 @@ import android.os.Build;
 
 public class ReminderReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
+        showNotification(context, intent.getStringExtra("title"), intent.getStringExtra("body"),
+                intent.getIntExtra("notificationId", (int) System.currentTimeMillis()));
+    }
+
+    public static void showNotification(Context context, String title, String body, int id) {
         ReminderScheduler.ensureChannel(context);
-        String title = intent.getStringExtra("title");
-        String body = intent.getStringExtra("body");
-        int id = intent.getIntExtra("notificationId", (int) System.currentTimeMillis());
         Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent content = PendingIntent.getActivity(context, id, open,
