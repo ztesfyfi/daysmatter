@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
-        setContentView(web);
+        ReminderScheduler.ensureChannel(this);\n        setContentView(web);
         if (state != null) {
             web.restoreState(state);
         } else {
@@ -293,6 +293,50 @@ public class MainActivity extends Activity {
                 public void run() {
                     String msg = doSave(name, content);
                     Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String scheduleReminders(String json) {
+            try {
+                ReminderScheduler.ensureChannel(MainActivity.this);
+                ReminderScheduler.replace(MainActivity.this, json);
+                return "已安排原生提醒";
+            } catch (Exception e) {
+                return "提醒安排失败：" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public boolean hasNotificationPermission() {
+            return Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 301);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean canScheduleExactAlarms() {
+            return ReminderScheduler.canScheduleExact(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void requestExactAlarmAccess() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (!ReminderScheduler.canScheduleExact(MainActivity.this)) {
+                        try { ReminderScheduler.openExactAlarmSettings(MainActivity.this); }
+                        catch (Exception e) { Toast.makeText(MainActivity.this, "无法打开精确闹钟设置", Toast.LENGTH_LONG).show(); }
+                    }
                 }
             });
         }
