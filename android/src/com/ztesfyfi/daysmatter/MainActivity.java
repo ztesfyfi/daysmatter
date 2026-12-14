@@ -82,18 +82,28 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return serve(request.getUrl());
+                Uri uri = request.getUrl();
+                // 只允许加载 APK 内置的可信资源，阻止远程页面/脚本接触原生 JS Bridge。
+                if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())
+                        || !HOST.equals(uri.getHost())) {
+                    return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden",
+                            plainHeaders(), new ByteArrayInputStream("Blocked".getBytes(Charset.forName("UTF-8"))));
+                }
+                return serve(uri);
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (uri == null) return false;
-                if (HOST.equals(uri.getHost())) return false;
-                // 外部链接（如页脚 GitHub 地址）交给系统浏览器
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (Exception ignored) {
+                if (uri == null) return true;
+                if ("https".equalsIgnoreCase(uri.getScheme()) && HOST.equals(uri.getHost())) return false;
+                // 外部网页只交给系统浏览器打开，不在带有原生 Bridge 的 WebView 内加载。
+                String scheme = uri.getScheme();
+                if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) {
+                    }
                 }
                 return true;
             }
