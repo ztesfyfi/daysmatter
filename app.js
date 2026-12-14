@@ -180,6 +180,7 @@
       const current = localStorage.getItem(STORE_KEY);
       if (current) localStorage.setItem(BACKUP_KEY, current);
       localStorage.setItem(STORE_KEY, next);
+      syncNativeReminders();
       return true;
     } catch (e) {
       toast('无法写入本机存储，数据不会被保存');
@@ -1035,8 +1036,80 @@
     reader.readAsText(file);
   }
 
-  /* ---------------- 通知 ---------------- */
+  /* ---------------- Android 原生提醒 ---------------- */
   const IS_APP = !!(window.AndroidBridge && window.AndroidBridge.saveText);
+
+  function reminderTimestamp(date) {
+    const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9, 0, 0, 0);
+    if (toISO(date) === toISO(TODAY) && at.getTime() <= Date.now()) {
+      return Date.now() + 60 * 1000;
+    }
+    return at.getTime();
+  }
+
+  function reminderRequestCode(id, date) {
+    const value = id + '|' + toISO(date);
+    let hash = 0;
+    for (let i = 0; i < value.length; i++) hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
+    return (hash & 0x7fffffff) || 1;
+  }
+
+  function collectNativeReminders() {
+    const list = [];
+    const today = startOfDay(new Date());
+    const add = (ev, due, start, suffix) => {
+      if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
+      let fire = startOfDay(start);
+      if (fire < today) fire = today;
+      list.push({
+        requestCode: reminderRequestCode(ev.id + (suffix || ''), fire),
+        at: reminderTimestamp(fire),
+        title: '刻度 · ' + ev.title,
+        body: ev.kind === 'task'
+          ? '工作事务截止日：' + fmtCN(due)
+          : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
+      });
+    };
+
+    for (const ev of activeEvents()) {
+      if (ev.kind === 'countdown') {
+        const due = fromISO(ev.date);
+        if (due >= today) add(ev, due, addDays(due, -(ev.leadDays || 0)), 'once');
+      } else if (ev.kind === 'anniversary') {
+        for (let year = today.getFullYear(); year <= today.getFullYear() + 5; year++) {
+          const due = ev.calendar === 'lunar' ? lunarOccurrence(ev, year) : solarOccurrence(ev, year);
+          if (!due || due < today) continue;
+          add(ev, due, addDays(due, -(ev.leadDays || 0)), 'y' + year);
+        }
+      } else if (ev.taskRule === 'custom') {
+        const due = lastWorkdayOnOrBefore(fromISO(ev.date));
+        if (due >= today) add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'custom');
+      } else {
+        for (let offset = 0; offset < 8; offset++) {
+          let year = today.getFullYear();
+          let quarter = quarterOf(today) + offset;
+          while (quarter > 4) { quarter -= 4; year++; }
+          const end = quarterEnd(year, quarter);
+          const due = lastWorkdayOnOrBefore(end);
+          if (due < today) continue;
+          add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'q' + year + quarter);
+        }
+      }
+    }
+    return list;
+  }
+
+  function syncNativeReminders() {
+    if (!IS_APP || !AndroidBridge.scheduleReminders) return;
+    try {
+      const result = AndroidBridge.scheduleReminders(JSON.stringify(collectNativeReminders()));
+      if (result && result.indexOf('失败') >= 0) console.warn(result);
+    } catch (e) { console.warn('原生提醒同步失败', e); }
+  }
+
+  function notifySupported() {
+    return !IS_APP && typeof window.Notification !== 'undefined' && location.protocol !== 'file:';
+  }
 
   function notifySupported() {
     return !IS_APP && typeof window.Notification !== 'undefined' && location.protocol !== 'file:';
@@ -1045,14 +1118,28 @@
   function updateNotifyUI() {
     const el = $('#notifyState');
     const tool = $('#toolNotifyState');
-    if (!notifySupported()) {
-      el.textContent = IS_APP ? 'App 内提醒' : (location.protocol === 'file:' ? '本地文件模式下不可用' : '浏览器不支持');
-      el.className = 'set-state ' + (IS_APP ? 'on' : 'blocked');
-      if (tool) tool.textContent = IS_APP ? '提醒中心' : '通知不可用';
-      $('#btnRequestNotify').hidden = true;
-      if (IS_APP) $('#btnTestNotify').hidden = true;
+    if (IS_APP) {
+      const granted = AndroidBridge.hasNotificationPermission ? AndroidBridge.hasNotificationPermission() : true;
+      const exact = AndroidBridge.canScheduleExactAlarms ? AndroidBridge.canScheduleExactAlarms() : true;
+      el.textContent = !granted ? '需要通知权限' : exact ? '原生提醒已启用' : '提醒可用 · 非精确模式';
+      el.className = 'set-state ' + (granted ? 'on' : 'blocked');
+      if (tool) tool.textContent = granted ? '系统提醒' : '开启通知';
+      $('#btnRequestNotify').hidden = false;
+      $('#btnRequestNotify').textContent = granted ? '通知权限已授权' : '开启通知权限';
+      $('#btnTestNotify').hidden = true;
+      $('#btnExactAlarm').hidden = exact;
       return;
     }
+    if (!notifySupported()) {
+      el.textContent = location.protocol === 'file:' ? '本地文件模式下不可用' : '浏览器不支持';
+      el.className = 'set-state blocked';
+      if (tool) tool.textContent = '通知不可用';
+      $('#btnRequestNotify').hidden = true;
+      $('#btnTestNotify').hidden = true;
+      $('#btnExactAlarm').hidden = true;
+      return;
+    }
+    $('#btnExactAlarm').hidden = true;
     const p = Notification.permission;
     el.textContent = p === 'granted' ? '已开启' : p === 'denied' ? '已被浏览器拒绝' : '未开启';
     el.className = 'set-state ' + (p === 'granted' ? 'on' : p === 'denied' ? 'blocked' : '');
@@ -1061,8 +1148,14 @@
   }
 
   async function requestNotify() {
+    if (IS_APP) {
+      if (AndroidBridge.requestNotificationPermission) AndroidBridge.requestNotificationPermission();
+      setTimeout(updateNotifyUI, 500);
+      toast('请在系统弹窗中允许刻度发送通知');
+      return;
+    }
     if (!notifySupported()) {
-      toast('本地文件或当前浏览器不支持系统通知，请用右侧提醒中心查看');
+      toast('当前环境不支持系统通知，请用提醒中心查看');
       return;
     }
     try {
@@ -1288,6 +1381,9 @@
       save(); render(); closeModal(settingsModal); toast('已清空');
     });
     $('#btnRequestNotify').addEventListener('click', requestNotify);
+    $('#btnExactAlarm').addEventListener('click', () => {
+      if (IS_APP && AndroidBridge.requestExactAlarmAccess) AndroidBridge.requestExactAlarmAccess();
+    });
     $('#btnTestNotify').addEventListener('click', testNotify);
 
     // 跨天刷新
@@ -1312,6 +1408,7 @@
   bind();
   render();
   updateNotifyUI();
+  syncNativeReminders();
   pushTodayNotifications();
 
   // 首次使用提示
