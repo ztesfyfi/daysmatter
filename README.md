@@ -1,6 +1,6 @@
 # 刻度 · 倒数日
 
-一个简洁的倒数日 / 纪念日 / 工作日提醒应用。纯前端实现，可当网页用，也可打包成 Android APK。
+一个以倒数日、纪念日和重要事件提醒为核心的 Android APP。页面资源随 APK 内置，离线使用，数据保存在本机。
 
 ![首页](docs/screenshots/home.png)
 
@@ -30,20 +30,6 @@
 - 仓库内也保留一份：[`dist/kedu-1.0.0.apk`](dist/kedu-1.0.0.apk)
 - 支持 Android 7.0（API 24）及以上；包名 `com.ztesfyfi.daysmatter`，版本 1.0.0，约 63 KB
 - 首次安装需在系统里允许「安装未知来源应用」
-
-## 网页版
-
-直接双击 `index.html` 就能用，数据存在本机浏览器 localStorage。
-
-想在网页版启用系统通知，需要给它一个安全上下文（`file://` 下浏览器不允许通知）：
-
-```bash
-cd countdown-app
-python3 -m http.server 8787
-# 打开 http://127.0.0.1:8787/index.html
-```
-
-macOS 用户也可以直接双击 `start.command`。
 
 ## 自己构建 APK
 
@@ -81,9 +67,9 @@ KS_PASS=你的密码 ./android/build.sh
 ## 目录结构
 
 ```
-├── index.html            Web 入口（同时是 Android 的 assets 源）
+├── index.html            Android APP 内置界面入口（不提供独立网页版）
 ├── styles.css
-├── app.js                业务逻辑：事件模型、提醒、季度末、计算器
+├── app.js                APP 业务逻辑：事件模型、提醒、季度末、计算器
 ├── lunar.js              农历 / 干支 / 生肖换算
 ├── lunar-data.js         1980—2050 农历数据（紧凑编码，约 1.3 KB）
 ├── android/
