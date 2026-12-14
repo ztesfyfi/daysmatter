@@ -47,7 +47,7 @@ public final class ReminderScheduler {
 
     public static synchronized void replace(Context context, String json) throws Exception {
         JSONArray next = new JSONArray(json);
-        JSONArray previous = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getJSONArray(KEY);
+        JSONArray previous = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"));
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) throw new IllegalStateException("AlarmManager 不可用");
         if (previous != null) {
