@@ -212,7 +212,8 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
-        ReminderScheduler.ensureChannel(this);\n        setContentView(web);
+        ReminderScheduler.ensureChannel(this);
+        setContentView(web);
         if (state != null) {
             web.restoreState(state);
         } else {
