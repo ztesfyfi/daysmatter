@@ -63,26 +63,86 @@
   let state = load();
   let ui = { view: 'list', book: 'all', sort: 'soon' };
 
+  const BACKUP_KEY = STORE_KEY + '-backup';
+  const DATA_SCHEMA_VERSION = 1;
+
+  function normalizeState(d) {
+    if (!d || typeof d !== 'object' || !Array.isArray(d.events)) {
+      throw new Error('备份缺少有效的 events 数组');
+    }
+    const ids = new Set();
+    for (const ev of d.events) {
+      if (!ev || typeof ev !== 'object' || Array.isArray(ev)) {
+        throw new Error('事件记录格式不正确');
+      }
+      if (typeof ev.id !== 'string' || !ev.id.trim()) {
+        throw new Error('存在缺少 ID 的事件');
+      }
+      if (ids.has(ev.id)) throw new Error('存在重复的事件 ID：' + ev.id);
+      ids.add(ev.id);
+      if (typeof ev.title !== 'string' || !ev.title.trim()) {
+        throw new Error('存在没有名称的事件');
+      }
+      if (!['countdown', 'anniversary', 'task'].includes(ev.kind)) {
+        throw new Error('存在无法识别的事件类型：' + ev.title);
+      }
+    }
+    if (d.books != null && (!Array.isArray(d.books) ||
+        d.books.some((b) => !b || typeof b !== 'object' || typeof b.name !== 'string' || !b.name.trim()))) {
+      throw new Error('倒数本数据格式不正确');
+    }
+    if (d.settings != null && (typeof d.settings !== 'object' || Array.isArray(d.settings))) {
+      throw new Error('设置数据格式不正确');
+    }
+    const settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+    for (const key of ['extraHolidays', 'extraWorkdays']) {
+      if (!Array.isArray(settings[key]) ||
+          settings[key].some((v) => typeof v !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(v))) {
+        throw new Error('设置中的日期列表格式不正确：' + key);
+      }
+    }
+    return {
+      events: d.events,
+      settings,
+      books: Array.isArray(d.books) ? d.books : null
+    };
+  }
+
   function load() {
+    let primaryError = null;
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      if (raw) {
-        const d = JSON.parse(raw);
-        return {
-          events: Array.isArray(d.events) ? d.events : [],
-          settings: Object.assign({}, DEFAULT_SETTINGS, d.settings || {}),
-          books: Array.isArray(d.books) ? d.books : null
-        };
+      if (raw) return normalizeState(JSON.parse(raw));
+    } catch (e) { primaryError = e; }
+
+    // 主数据损坏时，尝试恢复最近一次成功保存前的副本。
+    try {
+      const backup = localStorage.getItem(BACKUP_KEY);
+      if (backup) {
+        const recovered = normalizeState(JSON.parse(backup));
+        localStorage.setItem(STORE_KEY, JSON.stringify(recovered));
+        return recovered;
       }
-    } catch (e) { /* 忽略损坏数据 */ }
+    } catch (e) { /* 备份也不可用，保留原始数据供后续人工导出排查 */ }
+
+    // 不再静默用示例数据覆盖损坏或不可识别的数据。
+    if (primaryError) {
+      setTimeout(() => toast('本机数据无法读取，请先尝试导入备份；未覆盖原始数据'), 0);
+      return { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
+    }
     return { events: seedEvents(), settings: { ...DEFAULT_SETTINGS }, books: null };
   }
 
   function save() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      const next = JSON.stringify(state);
+      const current = localStorage.getItem(STORE_KEY);
+      if (current) localStorage.setItem(BACKUP_KEY, current);
+      localStorage.setItem(STORE_KEY, next);
+      return true;
     } catch (e) {
       toast('无法写入本机存储，数据不会被保存');
+      return false;
     }
   }
 
@@ -887,7 +947,12 @@
   }
 
   function exportData() {
-    const text = JSON.stringify(state, null, 2);
+    const text = JSON.stringify({
+      format: 'daysmatter-backup',
+      schemaVersion: DATA_SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      ...state
+    }, null, 2);
     if (window.AndroidBridge && AndroidBridge.saveText) {
       AndroidBridge.saveText(`刻度备份-${toISO(TODAY)}.json`, text);
       toast('已导出备份');
@@ -906,19 +971,28 @@
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const d = JSON.parse(reader.result);
-        if (!d || !Array.isArray(d.events)) throw new Error('格式不正确');
-        state.events = d.events;
-        state.books = Array.isArray(d.books) ? d.books : null;
-        state.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
-        save();
+        const parsed = JSON.parse(reader.result);
+        // 同时兼容早期直接导出的 state 格式和带版本号的新备份格式。
+        const candidate = parsed && parsed.data && parsed.format === 'daysmatter-backup'
+          ? parsed.data : parsed;
+        const imported = normalizeState(candidate);
+        const summary = `将导入 ${imported.events.length} 条事件，${(imported.books || []).length} 个倒数本。当前数据会先自动备份。是否继续？`;
+        if (!window.confirm(summary)) return;
+
+        const previous = state;
+        state = imported;
+        if (!save()) {
+          state = previous;
+          throw new Error('保存失败，已保留当前数据');
+        }
         render();
         closeModal(settingsModal);
-        toast(`已导入 ${state.events.length} 条记录`);
+        toast(`已安全导入 ${state.events.length} 条记录`);
       } catch (err) {
         toast('导入失败：' + err.message);
       }
     };
+    reader.onerror = () => toast('读取备份文件失败');
     reader.readAsText(file);
   }
 
