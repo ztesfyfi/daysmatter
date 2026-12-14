@@ -100,7 +100,7 @@
       if (ev.kind === 'anniversary' &&
           (!['solar', 'lunar'].includes(ev.calendar) ||
            !Number.isInteger(ev.month) || ev.month < 1 || ev.month > 12 ||
-           !Number.isInteger(ev.day) || ev.day < 1 || ev.day > 30)) {
+           !Number.isInteger(ev.day) || ev.day < 1 || ev.day > (ev.calendar === 'solar' ? 31 : 30))) {
         throw new Error('纪念日日期格式无效：' + ev.title);
       }
     }
