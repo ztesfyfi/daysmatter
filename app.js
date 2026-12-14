@@ -261,26 +261,23 @@
   /** 从 date 起（不含）往前找第 n 个工作日；n=0 返回 date 当天 */
   function workdaysBefore(date, n) {
     let d = startOfDay(date);
-    if (n <= 0) return d;
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    if (n === 0) return d;
     let count = 0;
-    let guard = 0;
     d = addDays(d, -1);
-    while (guard++ < 400) {
-      if (isWorkday(d)) {
-        count++;
-        if (count === n) return d;
-      }
-      d = addDays(d, -1);
+    while (count < n) {
+      if (isWorkday(d)) count++;
+      if (count < n) d = addDays(d, -1);
     }
     return d;
   }
 
-  /** (from, to] 之间的工作日数 */
+  /** (from, to] 之间的工作日数；不设置 400 天截断，长周期也必须完整计算。 */
   function workdaysBetween(from, to) {
-    let d = addDays(from, 1);
+    let d = addDays(startOfDay(from), 1);
+    const end = startOfDay(to);
     let n = 0;
-    let guard = 0;
-    while (d <= to && guard++ < 400) {
+    while (d <= end) {
       if (isWorkday(d)) n++;
       d = addDays(d, 1);
     }
@@ -958,7 +955,8 @@
   }
 
   function parseDateList(text) {
-    return text.split(/[,，\s]+/).map((x) => x.trim()).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
+    return Array.from(new Set(text.split(/[,，\\s]+/)
+      .map((x) => x.trim()).filter((x) => isValidISODate(x))));
   }
 
   function saveSettings() {
