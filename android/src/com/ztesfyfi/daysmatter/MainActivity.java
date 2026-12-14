@@ -325,6 +325,20 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void testNotification() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        Toast.makeText(MainActivity.this, "请先开启通知权限", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ReminderReceiver.showNotification(MainActivity.this, "刻度 · 测试通知",
+                            "通知功能正常，系统提醒通道已准备就绪。", 90001);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public boolean canScheduleExactAlarms() {
             return ReminderScheduler.canScheduleExact(MainActivity.this);
         }
