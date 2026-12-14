@@ -66,6 +66,14 @@
   const BACKUP_KEY = STORE_KEY + '-backup';
   const DATA_SCHEMA_VERSION = 1;
 
+  function isValidISODate(value) {
+    if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const parts = value.split('-').map(Number);
+    const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    return date.getUTCFullYear() === parts[0] &&
+      date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2];
+  }
+
   function normalizeState(d) {
     if (!d || typeof d !== 'object' || !Array.isArray(d.events)) {
       throw new Error('备份缺少有效的 events 数组');
@@ -86,6 +94,15 @@
       if (!['countdown', 'anniversary', 'task'].includes(ev.kind)) {
         throw new Error('存在无法识别的事件类型：' + ev.title);
       }
+      if (ev.kind === 'countdown' && !isValidISODate(ev.date)) {
+        throw new Error('倒数日期无效：' + ev.title);
+      }
+      if (ev.kind === 'anniversary' &&
+          (!['solar', 'lunar'].includes(ev.calendar) ||
+           !Number.isInteger(ev.month) || ev.month < 1 || ev.month > 12 ||
+           !Number.isInteger(ev.day) || ev.day < 1 || ev.day > 30)) {
+        throw new Error('纪念日日期格式无效：' + ev.title);
+      }
     }
     if (d.books != null && (!Array.isArray(d.books) ||
         d.books.some((b) => !b || typeof b !== 'object' || typeof b.name !== 'string' || !b.name.trim()))) {
@@ -95,11 +112,19 @@
       throw new Error('设置数据格式不正确');
     }
     const settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+    if (!Number.isInteger(Number(settings.quarterLeadWorkdays)) ||
+        Number(settings.quarterLeadWorkdays) < 0 || Number(settings.quarterLeadWorkdays) > 365) {
+      throw new Error('季度提醒提前工作日数无效');
+    }
+    settings.quarterLeadWorkdays = Number(settings.quarterLeadWorkdays);
+    if (typeof settings.useAutoHolidays !== 'boolean') {
+      throw new Error('自动节假日设置格式不正确');
+    }
     for (const key of ['extraHolidays', 'extraWorkdays']) {
-      if (!Array.isArray(settings[key]) ||
-          settings[key].some((v) => typeof v !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(v))) {
+      if (!Array.isArray(settings[key]) || settings[key].some((v) => !isValidISODate(v))) {
         throw new Error('设置中的日期列表格式不正确：' + key);
       }
+      settings[key] = Array.from(new Set(settings[key]));
     }
     return {
       events: d.events,
