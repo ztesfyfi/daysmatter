@@ -414,6 +414,28 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) {
+            web.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (web != null) web.evaluateJavascript(
+                            "try{if(window.updateNotifyUI)updateNotifyUI();if(window.syncNativeReminders)syncNativeReminders()}catch(e){}",
+                            null);
+                }
+            }, 350);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 301 && web != null) {
+            web.evaluateJavascript("try{if(window.updateNotifyUI)updateNotifyUI();if(window.syncNativeReminders)syncNativeReminders()}catch(e){}", null);
+        }
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         web.saveState(out);
