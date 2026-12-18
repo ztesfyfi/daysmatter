@@ -28,12 +28,12 @@
     let primaryError = null;
     try {
       const raw = storage.getItem(primaryKey);
-      if (raw) return { value: normalize(JSON.parse(raw)), source: 'primary', primaryError: null, backupError: null };
+      if (raw !== null) return { value: normalize(JSON.parse(raw)), source: 'primary', primaryError: null, backupError: null };
     } catch (error) { primaryError = error; }
     let backupError = null;
     try {
       const backup = storage.getItem(backupKey);
-      if (backup) {
+      if (backup !== null) {
         const value = normalize(JSON.parse(backup));
         try { storage.setItem(primaryKey, JSON.stringify(value)); } catch (error) { /* recovered value remains usable in memory */ }
         return { value, source: 'backup', primaryError, backupError: null };
