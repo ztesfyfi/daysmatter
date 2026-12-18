@@ -1,9 +1,7 @@
 name: build-apk
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
+  # APK builds are manual only; source validation does not generate APK artifacts.
   workflow_dispatch:
 
 permissions:
