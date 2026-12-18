@@ -1,0 +1,32 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const context = {
+  window: {},
+  TextEncoder,
+  TextDecoder,
+  Blob,
+  Response,
+  CompressionStream: globalThis.CompressionStream,
+  DecompressionStream: globalThis.DecompressionStream,
+  btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
+  atob: (value) => Buffer.from(value, 'base64').toString('binary')
+};
+vm.runInNewContext(fs.readFileSync('data-transfer.js', 'utf8'), context);
+const kit = context.window.DataTransferKit;
+const state = { events: [{ id: 'one', title: '测试🌙' }], settings: { notificationsEnabled: true }, books: null };
+const envelope = kit.makeEnvelope('daysmatter-backup', state, 2);
+assert.deepEqual(JSON.parse(JSON.stringify(kit.unwrap(envelope))), state);
+const corrupted = JSON.parse(JSON.stringify(envelope));
+corrupted.data.events[0].title = '被篡改';
+assert.throws(() => kit.unwrap(corrupted), /完整性校验失败/);
+assert.throws(() => kit.unwrap({ ...envelope, schemaVersion: 3 }), /更新版本/);
+(async () => {
+  const code = await kit.encodeSyncCode(state);
+  assert.ok(code.startsWith('KD2:') || code.startsWith('KD2G:'));
+  const restored = await kit.decodeSyncCode(code);
+  assert.deepEqual(JSON.parse(JSON.stringify(restored)), state);
+  await assert.rejects(() => kit.decodeSyncCode('INVALID'), /同步码格式不正确/);
+  console.log('Backup integrity and offline sync-code tests passed.');
+})().catch((error) => { console.error(error); process.exitCode = 1; });
