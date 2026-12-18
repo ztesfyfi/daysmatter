@@ -30,6 +30,7 @@ assert.deepEqual(
   { y: 2101, m: 1, d: 28 }
 );
 
+// HKO 官方对照表抽查：2027 年春节为 2 月 6 日；2 月 5 日仍是腊月廿九。
 // 2027 年春节为 2 月 6 日；2 月 5 日仍是上一农历年的腊月廿九。
 assert.deepEqual(
   JSON.parse(JSON.stringify(lunar.solarToLunar(2027, 2, 6))),
@@ -38,6 +39,24 @@ assert.deepEqual(
 assert.deepEqual(
   JSON.parse(JSON.stringify(lunar.solarToLunar(2027, 2, 5))),
   { year: 2026, month: 12, day: 29, isLeap: false }
+);
+
+// HKO 2033 年对照表：1 月 31 日为正月初一，12 月 22 日再次进入十一月（闰十一月）。
+assert.deepEqual(
+  JSON.parse(JSON.stringify(lunar.solarToLunar(2033, 1, 31))),
+  { year: 2033, month: 1, day: 1, isLeap: false }
+);
+assert.deepEqual(
+  JSON.parse(JSON.stringify(lunar.solarToLunar(2033, 11, 22))),
+  { year: 2033, month: 11, day: 1, isLeap: false }
+);
+assert.deepEqual(
+  JSON.parse(JSON.stringify(lunar.solarToLunar(2033, 12, 22))),
+  { year: 2033, month: 11, day: 1, isLeap: true }
+);
+assert.deepEqual(
+  JSON.parse(JSON.stringify(lunar.lunarToSolar(2033, 11, 1, true))),
+  { y: 2033, m: 12, d: 22 }
 );
 
 let checked = 0;
