@@ -292,14 +292,14 @@
     const s = state.settings;
     if (s.extraWorkdays.includes(key)) return true;
     if (s.extraHolidays.includes(key)) return false;
-    const w = date.getDay();
-    if (w === 0 || w === 6) return false;
     if (s.workdayMode === 'china') {
       if (typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[date.getFullYear()]) {
         if (WORKDAY_CN.isHoliday(key)) return false;
         if (WORKDAY_CN.isWorkday(key)) return true;
       } else if (autoHolidays(date.getFullYear()).has(key)) return false;
     }
+    const w = date.getDay();
+    if (w === 0 || w === 6) return false;
     return true;
   }
 
@@ -1034,7 +1034,7 @@
   }
 
   function parseDateList(text) {
-    const entries = String(text || '').split(/[,，\\s]+/).map((x) => x.trim()).filter(Boolean);
+    const entries = String(text || '').split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean);
     const invalid = entries.filter((x) => !isValidISODate(x));
     if (invalid.length) throw new Error('日期格式无效：' + invalid.slice(0, 3).join('、') + (invalid.length > 3 ? '…' : ''));
     return Array.from(new Set(entries)).sort();
