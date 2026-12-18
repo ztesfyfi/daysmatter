@@ -140,7 +140,9 @@
       throw new Error('设置数据格式不正确');
     }
     const settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
-    if (!['weekends', 'china', 'custom'].includes(settings.workdayMode)) settings.workdayMode = settings.useAutoHolidays === false ? 'weekends' : 'china';
+    if (d.settings == null || d.settings.workdayMode == null || !['weekends', 'china', 'custom'].includes(settings.workdayMode)) {
+      settings.workdayMode = d.settings && d.settings.useAutoHolidays === false ? 'weekends' : 'china';
+    }
     settings.useAutoHolidays = settings.workdayMode === 'china';
     if (!Number.isInteger(Number(settings.quarterLeadWorkdays)) ||
         Number(settings.quarterLeadWorkdays) < 0 || Number(settings.quarterLeadWorkdays) > 365) {
