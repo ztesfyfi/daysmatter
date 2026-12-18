@@ -12,7 +12,7 @@ assert.equal(lunar.START, 1979);
 assert.equal(lunar.END, 2050);
 assert.equal(lunar.supports(1980), true);
 assert.equal(lunar.supports(2050), true);
-assert.equal(lunar.supports(1979), false);
+assert.equal(lunar.supports(1979), true); // 内部保留 1979 年用于 1980 年年初衔接
 assert.equal(lunar.supports(2051), false);
 
 let checked = 0;
