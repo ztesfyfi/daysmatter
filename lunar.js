@@ -1,12 +1,12 @@
 /**
- * 农历转换 · 1980—2050
- * 纯前端、零依赖，数据见 lunar-data.js
- * 超出范围时返回 null，由调用方提示「数据范围外」
+ * 农历转换 · 1901—2100
+ * 每月只保存初一公历日期与月长，初二至三十按日偏移计算。
+ * 闰月作为独立月份记录，不与同月平月合并。
  */
 const LunarCN = (() => {
   const START = LUNAR_CN.startYear;
   const END = LUNAR_CN.endYear;
-
+  const DAY_MS = 86400000;
   const MONTH_NAMES = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月'];
   const DAY_NAMES = [
     '初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
@@ -17,130 +17,72 @@ const LunarCN = (() => {
   const ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
   const ZODIAC = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪'];
 
-  const bit = (data, len, shift) => (data & (((1 << len) - 1) << shift)) >> shift;
-  const infoCache = new Map();
+  const records = LUNAR_CN.months.map(([year, month, leap, start, days]) => ({
+    year, month, isLeap: leap === 1, start,
+    startMs: Date.parse(start + 'T00:00:00Z'), days
+  }));
+  const monthIndex = new Map(records.map((r) => [`${r.year}-${r.month}-${r.isLeap ? 1 : 0}`, r]));
+  const FIRST_DAY = records[0].startMs;
+  const LAST_DAY = records[records.length - 1].startMs + records[records.length - 1].days * DAY_MS - 1;
 
-  const inRange = (y) => Number.isInteger(y) && y >= START && y <= END;
+  const inRange = (year) => Number.isInteger(year) && year >= START && year <= END;
 
-  /** 解析某年的紧凑数据：月长位图 + 正月初一的公历月日 */
-  function yearInfo(year) {
-    if (!inRange(year)) return null;
-    if (infoCache.has(year)) return infoCache.get(year);
-    const at = (year - START) * 6;
-    const chunk = LUNAR_CN.packed.substr(at, 6);
-    const dayOfYear = parseInt(chunk.slice(0, 2), 36);
-    const md = parseInt(chunk.slice(2), 36);
-    const ny = new Date(Date.UTC(year, 0, dayOfYear));
-    const info = { md, nyMonth: ny.getUTCMonth() + 1, nyDay: ny.getUTCDate() };
-    infoCache.set(year, info);
-    return info;
+  function parseSolarDate(y, m, d) {
+    if (![y, m, d].every(Number.isInteger)) return null;
+    const date = new Date(Date.UTC(y, m - 1, d));
+    if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
+    return date.getTime();
   }
 
-  function solarToInt(y, m, d) {
-    m = (m + 9) % 12;
-    y -= Math.trunc(m / 10);
-    return 365 * y + Math.trunc(y / 4) - Math.trunc(y / 100) + Math.trunc(y / 400)
-      + Math.trunc((m * 306 + 5) / 10) + (d - 1);
-  }
-
-  function solarFromInt(g) {
-    let y = Math.trunc((10000 * g + 14780) / 3652425);
-    let ddd = g - (365 * y + Math.trunc(y / 4) - Math.trunc(y / 100) + Math.trunc(y / 400));
-    if (ddd < 0) {
-      y--;
-      ddd = g - (365 * y + Math.trunc(y / 4) - Math.trunc(y / 100) + Math.trunc(y / 400));
-    }
-    const mi = Math.trunc((100 * ddd + 52) / 3060);
-    const mm = (mi + 2) % 12 + 1;
-    y = y + Math.trunc((mi + 2) / 12);
-    const dd = ddd - Math.trunc((mi * 306 + 5) / 10) + 1;
-    return { y, m: mm, d: dd };
-  }
-
-  /** 该农历年的闰月月份，0 表示无闰月 */
   function leapMonth(year) {
-    const info = yearInfo(year);
-    return info ? bit(info.md, 4, 13) : 0;
+    if (!inRange(year)) return 0;
+    const row = records.find((r) => r.year === year && r.isLeap);
+    return row ? row.month : 0;
   }
 
-  /** 农历某年某月（含闰月）有多少天 */
   function daysInMonth(year, month, isLeap = false) {
-    const info = yearInfo(year);
-    if (!info || month < 1 || month > 12) return 0;
-    const leap = bit(info.md, 4, 13);
-    if (isLeap && leap !== month) return 0;
-    let seq = month - 1;
-    if (leap !== 0 && (month > leap || (month === leap && isLeap))) seq += 1;
-    if (seq > 12) return 0;
-    return bit(info.md, 1, 12 - seq) === 1 ? 30 : 29;
+    if (!inRange(year) || !Number.isInteger(month) || month < 1 || month > 12) return 0;
+    const row = monthIndex.get(`${year}-${month}-${isLeap ? 1 : 0}`);
+    return row ? row.days : 0;
   }
 
-  /** 农历日期 → 公历 {y,m,d}；非法日期或超出范围返回 null */
+  /** 农历日期 → 公历 {y,m,d}；非法日期或超出范围返回 null。 */
   function lunarToSolar(year, month, day, isLeap = false) {
-    const info = yearInfo(year);
-    if (!info || month < 1 || month > 12 || day < 1 || day > 30) return null;
-    const leap = bit(info.md, 4, 13);
-    if (isLeap && leap !== month) return null;
-    if (day > daysInMonth(year, month, isLeap)) return null;
-
-    let offset = 0;
-    for (let m = 1; m < month; m++) offset += daysInMonth(year, m, false);
-    if (leap !== 0 && leap < month) offset += daysInMonth(year, leap, true);
-    if (isLeap) offset += daysInMonth(year, month, false);
-    offset += day - 1;
-
-    const r = solarFromInt(solarToInt(year, info.nyMonth, info.nyDay) + offset);
-    return { y: r.y, m: r.m, d: r.d };
+    if (!inRange(year) || !Number.isInteger(day) || day < 1 || day > 30) return null;
+    const row = monthIndex.get(`${year}-${month}-${isLeap ? 1 : 0}`);
+    if (!row || day > row.days) return null;
+    const date = new Date(row.startMs + (day - 1) * DAY_MS);
+    return { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() };
   }
 
-  /** 公历 → 农历 {year, month, day, isLeap}；超出数据范围返回 null */
+  /** 公历 → 农历 {year, month, day, isLeap}；仅覆盖数据实际日期范围。 */
   function solarToLunar(y, m, d) {
-    if (!inRange(y)) return null;
-    const target = solarToInt(y, m, d);
-    let idx = y;
-    let info = yearInfo(idx);
-    if (solarToInt(y, info.nyMonth, info.nyDay) > target) {
-      if (idx === START) return null;
-      idx -= 1;
-      info = yearInfo(idx);
+    const target = parseSolarDate(y, m, d);
+    if (target === null || target < FIRST_DAY || target > LAST_DAY) return null;
+    let low = 0;
+    let high = records.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (records[mid].startMs <= target) low = mid + 1;
+      else high = mid;
     }
-    const lunarYear = idx;
-    let offset = target - solarToInt(lunarYear, info.nyMonth, info.nyDay);
-    const leap = bit(info.md, 4, 13);
-
-    let month = 1;
-    let isLeap = false;
-    for (let seq = 0; seq < 13; seq++) {
-      const dm = bit(info.md, 1, 12 - seq) === 1 ? 30 : 29;
-      if (offset < dm) {
-        if (leap !== 0 && seq === leap) {
-          // 闰月占一个序号，月份与平月同号
-          month = leap;
-          isLeap = true;
-        } else if (leap !== 0 && seq > leap) {
-          month = seq;
-        } else {
-          month = seq + 1;
-        }
-        break;
-      }
-      offset -= dm;
-    }
-    return { year: lunarYear, month, day: offset + 1, isLeap };
+    const row = records[low - 1];
+    if (!row) return null;
+    const offset = Math.floor((target - row.startMs) / DAY_MS);
+    if (offset < 0 || offset >= row.days) return null;
+    return { year: row.year, month: row.month, day: offset + 1, isLeap: row.isLeap };
   }
 
   const supports = (year) => inRange(year);
-  const dayName = (d) => DAY_NAMES[d - 1] || `${d}`;
-  const monthName = (m, isLeap = false) => (isLeap ? '闰' : '') + (MONTH_NAMES[m - 1] || `${m}月`);
-
-  /** 干支 + 生肖，如「丙午 · 马」 */
+  const dayName = (day) => DAY_NAMES[day - 1] || `${day}`;
+  const monthName = (month, isLeap = false) => (isLeap ? '闰' : '') + (MONTH_NAMES[month - 1] || `${month}月`);
   function ganzhi(year) {
     const g = ((year - 4) % 10 + 10) % 10;
     const z = ((year - 4) % 12 + 12) % 12;
     return { ganzhi: GAN[g] + ZHI[z], zodiac: ZODIAC[z] };
   }
-
-  const describe = (year, month, day, isLeap = false) => `农历 ${monthName(month, isLeap)} ${dayName(day)}`;
+  const describe = (year, month, day, isLeap = false) =>
+    `农历 ${monthName(month, isLeap)} ${dayName(day)}`;
 
   return {
     START, END, inRange, supports, leapMonth, daysInMonth,
