@@ -8,7 +8,6 @@ assert.ok(replaceBody.indexOf('scheduleItem(context, am, item)') < replaceBody.i
 assert.match(replaceBody, /nextCodes\.add\(code\).*?throw new IllegalArgumentException/s, 'duplicate request codes must be rejected before scheduling');
 assert.match(replaceBody, /catch \(Exception failure\).*?scheduleItem\(context, am, old\).*?throw failure/s, 'failed replacement must restore the previous plan');
 assert.match(source, /FLAG_UPDATE_CURRENT \| PendingIntent\.FLAG_IMMUTABLE/, 'stable PendingIntent identity must update reminder payload');
-assert.match(source, /ACTION_BOOT_COMPLETED/); // boot receiver manifest/action coverage is checked below
 const boot = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/ReminderBootReceiver.java', 'utf8');
 const manifest = fs.readFileSync('android/AndroidManifest.xml', 'utf8');
 assert.match(boot, /ACTION_BOOT_COMPLETED/);
