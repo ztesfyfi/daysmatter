@@ -62,13 +62,13 @@
   let TODAY = startOfDay(new Date());
 
   /* ---------------- 存储 ---------------- */
+  const BACKUP_KEY = STORE_KEY + '-backup';
+  const DATA_SCHEMA_VERSION = 2;
+
   let state = load();
   // Keep the last successfully persisted snapshot so failed writes roll back in-memory edits too.
   let lastSavedState = JSON.stringify(state);
   let ui = { view: 'list', book: 'all', sort: 'soon' };
-
-  const BACKUP_KEY = STORE_KEY + '-backup';
-  const DATA_SCHEMA_VERSION = 2;
 
   function isValidISODate(value) {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
