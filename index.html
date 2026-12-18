@@ -257,10 +257,17 @@
 
       <section class="set-block">
         <h3>工作日规则</h3>
-        <label class="checkline"><input type="checkbox" id="setUseAuto"> 自动排除中国法定节假日（元旦、春节、清明、劳动节、端午、中秋、国庆）</label>
-        <p class="set-desc">节假日按年份推算：公历节日用固定日期，农历节日用农历数据换算。不预测临时调休，补班请写在下方。</p>
-        <div class="field"><label for="setHolidays">额外休息日</label><textarea id="setHolidays" rows="2" placeholder="YYYY-MM-DD，逗号或换行分隔"></textarea></div>
-        <div class="field"><label for="setWorkdays">调休补班日（算工作日）</label><textarea id="setWorkdays" rows="2" placeholder="YYYY-MM-DD，逗号或换行分隔"></textarea></div>
+        <div class="field">
+          <label for="setWorkdayMode">计算模式</label>
+          <select id="setWorkdayMode" class="mini-select">
+            <option value="weekends">仅周末双休</option>
+            <option value="china">中国官方节假日（2023—2026）</option>
+            <option value="custom">自定义日期（周末为默认休息日）</option>
+          </select>
+        </div>
+        <p class="set-desc">官方模式内置国务院办公厅公布的 2023—2026 年放假与补班安排；其他年份采用节日推算作为参考。自定义日期会覆盖默认规则：补班日优先级最高，其次是额外休息日。所有日期均保存在本机。</p>
+        <div class="field"><label for="setHolidays">额外休息日</label><textarea id="setHolidays" rows="3" placeholder="每行一个日期，例如：2026-02-16"></textarea></div>
+        <div class="field"><label for="setWorkdays">调休补班日（算工作日）</label><textarea id="setWorkdays" rows="3" placeholder="每行一个日期，例如：2026-02-14"></textarea></div>
       </section>
 
       <section class="set-block">
