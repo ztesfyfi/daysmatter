@@ -30,6 +30,8 @@ jobs:
           node --check lunar-data.js
           node --check workday-data.js
           node --check data-transfer.js
+          node --check security-utils.js
+          node tests/security-utils.test.js
           node tests/data-transfer.test.js
           node tests/workday-data.test.js
           node tests/lunar-roundtrip.test.js
