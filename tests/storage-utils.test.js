@@ -69,6 +69,13 @@ const deniedResult = context.window.KeduStorage.restore(denied, 'main', 'backup'
 assert.equal(deniedResult.source, 'empty');
 assert.ok(deniedResult.primaryError);
 assert.ok(deniedResult.backupError);
+
+const emptyPrimary = memoryStorage({ main: '', backup: JSON.stringify({ events: [{ id: 'from-backup' }] }) });
+assert.equal(context.window.KeduStorage.restore(emptyPrimary, 'main', 'backup', normalizeIdentity).source, 'backup');
+const backupOnlyCorrupt = memoryStorage({ backup: '' });
+const backupOnlyResult = context.window.KeduStorage.restore(backupOnlyCorrupt, 'main', 'backup', normalizeIdentity);
+assert.equal(backupOnlyResult.source, 'empty');
+assert.ok(backupOnlyResult.backupError, 'an empty backup file must be reported as corrupt');
 const restoreWriteDenied = memoryStorage({ main: 'broken', backup: JSON.stringify({ events: [{ id: 'memory-only' }] }) });
 restoreWriteDenied.setItem = () => { throw new Error('QuotaExceededError'); };
 const memoryRecovered = context.window.KeduStorage.restore(restoreWriteDenied, 'main', 'backup', normalizeIdentity);
