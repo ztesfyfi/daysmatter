@@ -141,7 +141,13 @@
     if (d.settings != null && (typeof d.settings !== 'object' || Array.isArray(d.settings))) {
       throw new Error('设置数据格式不正确');
     }
-    const settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+    const settings = { ...DEFAULT_SETTINGS };
+    // Only accept known settings keys; ignore arbitrary imported properties (including prototype keys).
+    for (const key of Object.keys(DEFAULT_SETTINGS)) {
+      if (d.settings && Object.prototype.hasOwnProperty.call(d.settings, key)) {
+        settings[key] = d.settings[key];
+      }
+    }
     if (d.settings == null || d.settings.workdayMode == null || !['weekends', 'china', 'custom'].includes(settings.workdayMode)) {
       settings.workdayMode = d.settings && d.settings.useAutoHolidays === false ? 'weekends' : 'china';
     }
