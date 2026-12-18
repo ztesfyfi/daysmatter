@@ -4,4 +4,11 @@
     <color name="brand_blue_deep">#1B63D6</color>
     <color name="app_bg">#F2F3F5</color>
     <color name="icon_bg">#2E7CF6</color>
+
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_border">#E5EAF2</color>
+    <color name="widget_title">#202938</color>
+    <color name="widget_count">#2E7CF6</color>
+    <color name="widget_date">#707B8C</color>
+    <color name="widget_secondary">#596579</color>
 </resources>
