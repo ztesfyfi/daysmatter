@@ -41,5 +41,9 @@
     } catch (error) { backupError = error; }
     return { value: null, source: 'empty', primaryError, backupError };
   }
-  window.KeduStorage = Object.freeze({ persist, restore });
+  function restoreFrom(getStorage, primaryKey, backupKey, normalize) {
+    try { return restore(getStorage(), primaryKey, backupKey, normalize); }
+    catch (error) { return { value: null, source: 'empty', primaryError: error, backupError: null }; }
+  }
+  window.KeduStorage = Object.freeze({ persist, restore, restoreFrom });
 })();
