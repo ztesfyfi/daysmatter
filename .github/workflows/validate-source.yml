@@ -27,7 +27,8 @@ jobs:
         run: |
           node --check app.js
           node --check lunar.js
-          node --check lunar-data.js\n          python3 -m py_compile scripts/build-lunar-data.py
+          node --check lunar-data.js
+          python3 -m py_compile scripts/build-lunar-data.py
           node --check workday-data.js
           node --check data-transfer.js
           node --check security-utils.js
