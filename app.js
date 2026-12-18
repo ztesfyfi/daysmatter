@@ -1164,6 +1164,7 @@
       const code = await DataTransferKit.encodeSyncCode(state);
       $('#syncCodeText').value = code;
       $('#syncCodeText').readOnly = true;
+      $('#syncImportOptions').hidden = true;
       $('#syncCodeTitle').textContent = '跨设备同步码';
       $('#btnApplySyncCode').hidden = true;
       $('#btnCopySyncCode').hidden = false;
@@ -1557,6 +1558,7 @@
     $('#btnImportSyncCode').addEventListener('click', () => {
       $('#syncCodeTitle').textContent = '导入跨设备同步码';
       $('#syncCodeText').value = ''; $('#syncCodeText').readOnly = false;
+      $('#syncImportOptions').hidden = false;
       $('#btnApplySyncCode').hidden = false; $('#btnCopySyncCode').hidden = true;
       openModal(syncModal);
     });
