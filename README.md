@@ -10,7 +10,7 @@
 - **周年提醒**：提前 N 天进入提醒窗口，由 Android 系统通知提醒
 - **工作事务**：季度末（3/31、6/30、9/30、12/31）自动倒数，提前 N 个**工作日**提醒；季末遇周末或法定节假日自动顺延
 - **倒数日**：未来显示「还有 N 天」，已过显示「已经 N 天」，蓝 / 橙 / 绿三色数字块区分
-- **桌面小组件**：Android 桌面显示最近的重要日子、剩余天数及后续两项，点击直接打开应用；数据随事件变更自动刷新
+- **桌面小组件**：提供 2×2 紧凑版、2×4 中版、2×5 大版三种固定尺寸；分别显示 1、2、3 个即将到来的重要日子，支持系统深浅色主题，点击直接打开应用；数据随事件变更自动刷新，并定时更新倒数天数
 - **倒数本**：按类别分组（爱情、生日、工作、其他）
 - **工作日口径**：支持仅周末双休、中国官方节假日（2023—2026 年含调休补班）、自定义日期三种模式；个人休息日和补班日可覆盖默认规则
 - **日期回归测试**：CI 对 1980—2050 年全部 25,933 个公历日期执行农历↔公历往返校验，并检查 2023—2026 年官方节假日与调休补班表
@@ -78,7 +78,7 @@ KS_PASS=你的密码 ./android/build.sh
 ├── android/
 │   ├── AndroidManifest.xml
 │   ├── src/.../MainActivity.java   WebView 容器 + 资源映射 + 原生桥
-│   ├── src/.../CountdownWidgetProvider.java  Android 桌面小组件
+│   ├── src/.../CountdownWidgetProvider.java  桌面小组件共用逻辑\n│   ├── src/.../CountdownWidget2x2Provider.java  2×2 小组件\n│   ├── src/.../CountdownWidget2x4Provider.java  2×4 小组件\n│   ├── src/.../CountdownWidget2x5Provider.java  2×5 小组件
 │   ├── res/                       图标、主题、字符串
 │   ├── tools/make_icons.py        纯 Python 生成各密度图标
 │   ├── keystore/                  自签名密钥库
