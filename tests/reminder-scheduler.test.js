@@ -8,10 +8,14 @@ assert.ok(replaceBody.indexOf('scheduleItem(context, am, item)') < replaceBody.i
 assert.match(replaceBody, /nextCodes\.add\(code\).*?throw new IllegalArgumentException/s, 'duplicate request codes must be rejected before scheduling');
 assert.match(replaceBody, /catch \(Exception failure\).*?scheduleItem\(context, am, old\).*?throw failure/s, 'failed replacement must restore the previous plan');
 assert.match(source, /FLAG_UPDATE_CURRENT \| PendingIntent\.FLAG_IMMUTABLE/, 'stable PendingIntent identity must update reminder payload');
+assert.match(source, /Log\.e\(TAG, "Failed to restore saved reminder alarms", failure\)/, 'restore failures must be diagnosable rather than silently swallowed');
 const boot = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/ReminderBootReceiver.java', 'utf8');
 const manifest = fs.readFileSync('android/AndroidManifest.xml', 'utf8');
 assert.match(boot, /ACTION_BOOT_COMPLETED/);
 assert.match(boot, /ACTION_MY_PACKAGE_REPLACED/);
+assert.match(boot, /ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED/, 'exact alarm access grant must restore saved reminders');
+assert.match(boot, /intent == null/);
+assert.match(boot, /Log\.i/);
 assert.match(boot, /ReminderScheduler\.restore/);
 assert.match(manifest, /android\.intent\.action\.BOOT_COMPLETED/);
 assert.match(manifest, /android\.intent\.action\.MY_PACKAGE_REPLACED/);
