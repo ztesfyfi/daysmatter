@@ -103,7 +103,8 @@ KS_PASS=你的密码 ./android/build.sh
 
 ## 参考与许可
 
-- 农历基础数据：[ChineseZodiac.com Open Chinese Calendar Data 1901–2100](https://chinesezodiac.com/data/chinese-calendar)（CC BY 4.0，按要求保留署名）\n- 独立校验：[香港天文台公历农历对照表（1901–2100）](https://www.hko.gov.hk/tc/gts/time/conversion.htm)
+- 农历基础数据：[ChineseZodiac.com Open Chinese Calendar Data 1901–2100](https://chinesezodiac.com/data/chinese-calendar)（CC BY 4.0，按要求保留署名）
+- 独立校验：[香港天文台公历农历对照表（1901–2100）](https://www.hko.gov.hk/tc/gts/time/conversion.htm)
 - 农历能力参考：[6tail/lunar-javascript](https://github.com/6tail/lunar-javascript)
 - 中国工作日思路参考：[honxinn/workday-cn](https://github.com/honxinn/workday-cn)
 
