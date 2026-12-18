@@ -748,14 +748,14 @@
       const right = m.kind === 'task'
         ? m.workdaysLeft === 0 ? '今天' : `${m.workdaysLeft} 个工作日`
         : m.days === 0 ? '今天' : `${m.days} 天`;
-      rows.push(`<button class="reminder-item" data-id="${m.id}" style="--cat:${m.catColor}">
+      rows.push(`<button class="reminder-item" data-id="${esc(m.id)}" style="--cat:${m.catColor}">
         <span class="ri-rail"></span>
         <span class="ri-body"><span class="ri-title">${esc(m.title)}</span><span class="ri-sub">${esc(m.dateText)} · ${esc(m.leadText)}</span></span>
         <span class="ri-days">${esc(right)}</span>
       </button>`);
     }
     for (const m of upcoming) {
-      rows.push(`<button class="reminder-item" data-id="${m.id}" style="--cat:${m.catColor}">
+      rows.push(`<button class="reminder-item" data-id="${esc(m.id)}" style="--cat:${m.catColor}">
         <span class="ri-rail" style="opacity:.35"></span>
         <span class="ri-body"><span class="ri-title">${esc(m.title)}</span><span class="ri-sub">${esc(m.dateText)} · ${esc(m.leadText)}</span></span>
         <span class="ri-days idle">${dayDiff(TODAY, m.startDate)} 天后</span>
@@ -826,7 +826,7 @@
   }
 
   function fillSelect(el, items) {
-    el.innerHTML = items.map((it) => `<option value="${it[0]}">${esc(it[1])}</option>`).join('');
+    el.innerHTML = items.map((it) => `<option value="${esc(it[0])}">${esc(it[1])}</option>`).join('');
   }
 
   function initFormOptions() {
