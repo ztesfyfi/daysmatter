@@ -2,6 +2,12 @@
 <resources>
     <string name="app_name">刻度</string>
     <string name="widget_description">显示最近的重要日子和剩余天数</string>
+    <string name="widget_2x2_label">刻度 · 2×2 小组件</string>
+    <string name="widget_2x2_description">紧凑显示一个重要日子和剩余天数</string>
+    <string name="widget_2x4_label">刻度 · 2×4 中组件</string>
+    <string name="widget_2x4_description">显示主事件及一个后续重要日子</string>
+    <string name="widget_2x5_label">刻度 · 2×5 大组件</string>
+    <string name="widget_2x5_description">显示主事件及两个后续重要日子</string>
     <string name="choose_backup">选择备份文件</string>
     <string name="ok">确定</string>
     <string name="cancel">取消</string>
