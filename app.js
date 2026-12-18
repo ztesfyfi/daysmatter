@@ -576,7 +576,8 @@
   }
 
   function renderHeadline(list) {
-    const first = list.find((m) => (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0)) || list[0];
+    const first = list.find((m) => m.ev.pinned) ||
+      list.find((m) => (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0)) || list[0];
     const numEl = $('#hlNum');
     const tagEl = $('#hlTag');
     if (!first) {
