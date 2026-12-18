@@ -11,6 +11,9 @@
       if (!d || typeof d !== 'object' || Array.isArray(d) || !Array.isArray(d.events)) {
         throw new Error('备份缺少有效的 events 数组');
       }
+      // Normalize a private copy: validation must never mutate the caller's imported or persisted object.
+      d = { ...d, events: d.events.map((ev) => ev && typeof ev === 'object' && !Array.isArray(ev) ? { ...ev } : ev),
+        books: Array.isArray(d.books) ? d.books.map((book) => book && typeof book === 'object' ? { ...book } : book) : d.books };
       if (d.events.length > 5000) throw new Error('事件数量超过 5000 条限制');
       if (Array.isArray(d.books) && d.books.length > 100) throw new Error('倒数本数量超过 100 个限制');
       const ids = new Set();
