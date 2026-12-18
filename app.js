@@ -82,6 +82,14 @@
       throw new Error('备份缺少有效的 events 数组');
     }
     const ids = new Set();
+    d.events.forEach((ev, index) => {
+      if (ev && typeof ev === 'object') {
+        ev.pinned = ev.pinned === true;
+        if (ev.order == null) ev.order = index;
+        if (!Number.isFinite(Number(ev.order))) throw new Error('事件排序值无效：' + (ev.title || ev.id || '未知事件'));
+        ev.order = Number(ev.order);
+      }
+    });
     for (const ev of d.events) {
       if (!ev || typeof ev !== 'object' || Array.isArray(ev)) {
         throw new Error('事件记录格式不正确');
@@ -634,10 +642,37 @@
 
   function sortModels(list, mode) {
     const arr = list.slice();
-    if (mode === 'name') arr.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'));
-    else if (mode === 'created') arr.sort((a, b) => (b.ev.createdAt || 0) - (a.ev.createdAt || 0));
-    else arr.sort((a, b) => a.sort - b.sort);
+    arr.sort((a, b) => {
+      if (!!a.ev.pinned !== !!b.ev.pinned) return a.ev.pinned ? -1 : 1;
+      const orderDiff = Number(a.ev.order || 0) - Number(b.ev.order || 0);
+      if (orderDiff) return orderDiff;
+      if (mode === 'name') return a.title.localeCompare(b.title, 'zh-Hans-CN');
+      if (mode === 'created') return (b.ev.createdAt || 0) - (a.ev.createdAt || 0);
+      return a.sort - b.sort;
+    });
     return arr;
+  }
+
+  function moveEvent(id, direction) {
+    const ordered = activeEvents().slice().sort((a, b) => {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+      return Number(a.order || 0) - Number(b.order || 0);
+    });
+    const index = ordered.findIndex((ev) => ev.id === id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= ordered.length) return;
+    const current = ordered[index];
+    const other = ordered[target];
+    if (!!current.pinned !== !!other.pinned) {
+      toast('置顶事件与普通事件分区排序，请先调整置顶状态');
+      return;
+    }
+    const value = current.order;
+    current.order = other.order;
+    other.order = value;
+    save();
+    render();
+    openEditor(id);
   }
 
   /* ---------------- 倒数本 ---------------- */
@@ -834,6 +869,8 @@
     $('#fTitle').value = ev ? ev.title : '';
     $('#fCategory').value = ev ? ev.category : (form.kind === 'task' ? '工作' : '纪念');
     $('#fNote').value = ev ? (ev.note || '') : '';
+    $('#fPinned').checked = !!(ev && ev.pinned);
+    $('#eventOrderControls').hidden = !ev || !!ev.archived;
 
     if (ev && ev.kind === 'anniversary') {
       if (ev.calendar === 'lunar') {
@@ -903,7 +940,8 @@
       title,
       kind: form.kind,
       category: $('#fCategory').value,
-      note: $('#fNote').value.trim()
+      note: $('#fNote').value.trim(),
+      pinned: $('#fPinned').checked
     };
     const editing = state.events.find((x) => x.id === $('#fId').value);
 
@@ -950,7 +988,8 @@
     if (editing) {
       Object.assign(editing, base, { createdAt: editing.createdAt || Date.now() });
     } else {
-      state.events.push(Object.assign({ id: uid(), createdAt: Date.now() }, base));
+      const nextOrder = state.events.reduce((max, ev) => Math.max(max, Number(ev.order) || 0), -1) + 1;
+      state.events.push(Object.assign({ id: uid(), createdAt: Date.now(), order: nextOrder, pinned: false }, base));
     }
     save();
     render();
@@ -1357,6 +1396,8 @@
     // 编辑表单
     $('#editForm').addEventListener('submit', submitForm);
     $('#btnDelete').addEventListener('click', () => deleteEvent($('#fId').value));
+    $('#btnMoveUp').addEventListener('click', () => moveEvent($('#fId').value, -1));
+    $('#btnMoveDown').addEventListener('click', () => moveEvent($('#fId').value, 1));
     $('#btnArchive').addEventListener('click', () => {
       const ev = state.events.find((x) => x.id === $('#fId').value);
       if (ev) setArchived(ev.id, !ev.archived);
