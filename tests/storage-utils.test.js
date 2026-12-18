@@ -64,6 +64,9 @@ const unavailable = context.window.KeduStorage.restore(brokenBoth, 'main', 'back
 assert.equal(unavailable.source, 'empty');
 assert.ok(unavailable.primaryError);
 assert.ok(unavailable.backupError);
+const getterDenied = context.window.KeduStorage.restoreFrom(() => { throw new Error('SecurityError: localStorage getter'); }, 'main', 'backup', normalizeIdentity);
+assert.equal(getterDenied.source, 'empty');
+assert.ok(getterDenied.primaryError);
 const denied = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } };
 const deniedResult = context.window.KeduStorage.restore(denied, 'main', 'backup', normalizeIdentity);
 assert.equal(deniedResult.source, 'empty');
