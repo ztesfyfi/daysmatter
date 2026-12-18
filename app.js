@@ -184,7 +184,8 @@
       const backup = localStorage.getItem(BACKUP_KEY);
       if (backup) {
         const recovered = normalizeState(JSON.parse(backup));
-        localStorage.setItem(STORE_KEY, JSON.stringify(recovered));
+        // Recovery must remain usable even when quota/permissions prevent rewriting the primary key.
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(recovered)); } catch (e) { /* keep recovered data in memory */ }
         return recovered;
       }
     } catch (e) { /* 备份也不可用，保留原始数据供后续人工导出排查 */ }
