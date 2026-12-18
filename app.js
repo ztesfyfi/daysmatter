@@ -23,6 +23,7 @@
     notificationsEnabled: true,
     reminderHour: 9,
     reminderMinute: 0,
+    workdayMode: 'china',
     useAutoHolidays: true,
     extraHolidays: [],
     extraWorkdays: []
@@ -139,6 +140,8 @@
       throw new Error('设置数据格式不正确');
     }
     const settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+    if (!['weekends', 'china', 'custom'].includes(settings.workdayMode)) settings.workdayMode = settings.useAutoHolidays === false ? 'weekends' : 'china';
+    settings.useAutoHolidays = settings.workdayMode === 'china';
     if (!Number.isInteger(Number(settings.quarterLeadWorkdays)) ||
         Number(settings.quarterLeadWorkdays) < 0 || Number(settings.quarterLeadWorkdays) > 365) {
       throw new Error('季度提醒提前工作日数无效');
@@ -289,7 +292,12 @@
     if (s.extraHolidays.includes(key)) return false;
     const w = date.getDay();
     if (w === 0 || w === 6) return false;
-    if (s.useAutoHolidays && autoHolidays(date.getFullYear()).has(key)) return false;
+    if (s.workdayMode === 'china') {
+      if (typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[date.getFullYear()]) {
+        if (WORKDAY_CN.isHoliday(key)) return false;
+        if (WORKDAY_CN.isWorkday(key)) return true;
+      } else if (autoHolidays(date.getFullYear()).has(key)) return false;
+    }
     return true;
   }
 
@@ -1015,29 +1023,45 @@
     $('#setNotifyEnabled').checked = s.notificationsEnabled !== false;
     $('#setReminderTime').value = `${pad(s.reminderHour == null ? 9 : s.reminderHour)}:${pad(s.reminderMinute == null ? 0 : s.reminderMinute)}`;
     $('#setQuarterLead').value = String(s.quarterLeadWorkdays);
-    $('#setUseAuto').checked = !!s.useAutoHolidays;
-    $('#setHolidays').value = s.extraHolidays.join(', ');
-    $('#setWorkdays').value = s.extraWorkdays.join(', ');
+    $('#setWorkdayMode').value = s.workdayMode || (s.useAutoHolidays ? 'china' : 'weekends');
+    $('#setHolidays').value = s.extraHolidays.join('\n');
+    $('#setWorkdays').value = s.extraWorkdays.join('\n');
     $('#dataRangeNote').textContent = `农历数据 ${LUNAR_MIN}—${LUNAR_MAX} 年（内置），其余年份可对照香港天文台数据补充。数据保存在本机浏览器。`;
     updateNotifyUI();
     openModal(settingsModal);
   }
 
   function parseDateList(text) {
-    return Array.from(new Set(text.split(/[,，\s]+/)
-      .map((x) => x.trim()).filter((x) => isValidISODate(x))));
+    const entries = String(text || '').split(/[,，\\s]+/).map((x) => x.trim()).filter(Boolean);
+    const invalid = entries.filter((x) => !isValidISODate(x));
+    if (invalid.length) throw new Error('日期格式无效：' + invalid.slice(0, 3).join('、') + (invalid.length > 3 ? '…' : ''));
+    return Array.from(new Set(entries)).sort();
   }
 
   function saveSettings() {
+    let extraHolidays, extraWorkdays;
+    try {
+      extraHolidays = parseDateList($('#setHolidays').value);
+      extraWorkdays = parseDateList($('#setWorkdays').value);
+    } catch (e) {
+      toast(e.message);
+      return;
+    }
+    const overlap = extraHolidays.filter((date) => extraWorkdays.includes(date));
+    if (overlap.length) {
+      toast('同一天不能同时设为休息日和补班日：' + overlap.slice(0, 2).join('、'));
+      return;
+    }
     state.settings.notificationsEnabled = $('#setNotifyEnabled').checked;
     const reminderTime = $('#setReminderTime').value || '09:00';
     const [reminderHour, reminderMinute] = reminderTime.split(':').map(Number);
     state.settings.reminderHour = Number.isInteger(reminderHour) && reminderHour >= 0 && reminderHour <= 23 ? reminderHour : 9;
     state.settings.reminderMinute = Number.isInteger(reminderMinute) && reminderMinute >= 0 && reminderMinute <= 59 ? reminderMinute : 0;
     state.settings.quarterLeadWorkdays = Number($('#setQuarterLead').value);
-    state.settings.useAutoHolidays = $('#setUseAuto').checked;
-    state.settings.extraHolidays = parseDateList($('#setHolidays').value);
-    state.settings.extraWorkdays = parseDateList($('#setWorkdays').value);
+    state.settings.workdayMode = $('#setWorkdayMode').value;
+    state.settings.useAutoHolidays = state.settings.workdayMode === 'china';
+    state.settings.extraHolidays = extraHolidays;
+    state.settings.extraWorkdays = extraWorkdays;
     holidayCache.clear();
     save();
     updateNotifyUI();
@@ -1439,7 +1463,7 @@
     $('#setNotifyEnabled').addEventListener('change', saveSettings);
     $('#setReminderTime').addEventListener('change', saveSettings);
     $('#setQuarterLead').addEventListener('change', saveSettings);
-    $('#setUseAuto').addEventListener('change', saveSettings);
+    $('#setWorkdayMode').addEventListener('change', saveSettings);
     $('#setHolidays').addEventListener('blur', saveSettings);
     $('#setWorkdays').addEventListener('blur', saveSettings);
     $('#btnExport').addEventListener('click', exportData);
