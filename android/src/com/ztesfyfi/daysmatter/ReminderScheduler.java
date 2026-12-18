@@ -82,10 +82,12 @@ public final class ReminderScheduler {
             throw failure;
         }
 
-        // Only after every replacement has been scheduled do we remove obsolete alarms.
+        // Only after every replacement has been scheduled do we remove obsolete or expired alarms.
+        java.util.HashSet<Integer> acceptedCodes = new java.util.HashSet<>();
+        for (int i = 0; i < accepted.length(); i++) acceptedCodes.add(accepted.getJSONObject(i).getInt("requestCode"));
         for (int i = 0; i < previous.length(); i++) {
             JSONObject old = previous.optJSONObject(i);
-            if (old != null && !nextCodes.contains(old.optInt("requestCode"))) {
+            if (old != null && !acceptedCodes.contains(old.optInt("requestCode"))) {
                 cancel(context, am, old.optInt("requestCode"));
             }
         }
