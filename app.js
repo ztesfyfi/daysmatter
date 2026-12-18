@@ -83,8 +83,8 @@
   function load() {
     const restored = KeduStorage.restore(window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
     if (restored.source === 'primary' || restored.source === 'backup') return restored.value;
-    if (restored.primaryError) {
-      setTimeout(() => toast('本机数据无法读取，请先尝试导入备份；未覆盖原始数据'), 0);
+    if (restored.primaryError || restored.backupError) {
+      setTimeout(() => toast('本机数据或备份无法读取，请先导出/检查备份；未覆盖原始数据'), 0);
       return { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
     }
     return { events: seedEvents(), settings: { ...DEFAULT_SETTINGS }, books: null };
