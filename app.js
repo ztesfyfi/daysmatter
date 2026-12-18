@@ -57,9 +57,7 @@
   const fmtCN = (d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
   const fmtShort = (d) => `${d.getMonth() + 1}月${d.getDate()}日`;
   const weekday = (d) => WEEK[d.getDay()];
-  const esc = (s) => String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const esc = (s) => KeduSecurity.escapeHtml(s);
 
   let TODAY = startOfDay(new Date());
 
@@ -95,8 +93,8 @@
       if (!ev || typeof ev !== 'object' || Array.isArray(ev)) {
         throw new Error('事件记录格式不正确');
       }
-      if (typeof ev.id !== 'string' || !ev.id.trim()) {
-        throw new Error('存在缺少 ID 的事件');
+      if (!KeduSecurity.isSafeRecordId(ev.id)) {
+        throw new Error('事件 ID 格式无效');
       }
       if (ids.has(ev.id)) throw new Error('存在重复的事件 ID：' + ev.id);
       ids.add(ev.id);
@@ -640,7 +638,7 @@
     const lunarHTML = m.lunarText ? `<span class="dot">·</span><span class="lunar">${esc(m.lunarText)}</span>` : '';
     const sfx = isArchived ? '' : (passed || (isTask && m.workdaysLeft === 0) ? '已经' : '还有');
 
-    return `<button class="day-row" data-id="${m.id}">
+    return `<button class="day-row" data-id="${esc(m.id)}">
       <span class="row-main">
         <span class="row-name">${esc(m.title)}${sfx ? `<span class="sfx"> ${sfx}</span>` : ''}</span>
         <span class="row-meta">${esc(meta)}${lunarHTML}</span>
@@ -700,7 +698,7 @@
 
   function bookRow(id, emoji, name, n, recent, tint) {
     return `<button class="book-row" data-book="${esc(id)}">
-      <span class="book-ic" style="background:${tint || '#F0F1F3'}">${emoji}</span>
+      <span class="book-ic" style="background:${tint || '#F0F1F3'}">${esc(emoji)}</span>
       <span class="book-name">${esc(name)}</span>
       <span class="book-count">${n}</span>
       <span class="book-recent">${esc(recent)}</span>
@@ -717,9 +715,10 @@
     all.forEach((e) => { counts[e.category] = (counts[e.category] || 0) + 1; });
 
     const shelf = [`<button class="book-card add" id="btnAddBook"><span class="plus">＋</span><span>添加<br>新倒数本</span></button>`];
-    items.forEach((b) => {
-      shelf.push(`<button class="book-card" data-book="${esc(b.name)}" style="--bk:${b.color}">
-        <span class="bk-emoji">${b.emoji}</span>
+    items.forEach((b, index) => {
+      const palette = BOOK_PALETTE[index % BOOK_PALETTE.length];
+      shelf.push(`<button class="book-card" data-book="${esc(b.name)}" style="--bk:${palette.color}">
+        <span class="bk-emoji">${esc(b.emoji || '📚')}</span>
         <span class="bk-name">${esc(b.name)}</span>
         <span class="bk-count">${counts[b.name] || 0}</span>
       </button>`);
@@ -727,8 +726,9 @@
     $('#shelf').innerHTML = shelf.join('');
 
     const rows = [bookRow('all', '🌍', '全部', all.length, recentOf(null), '#EAF1FE')];
-    items.forEach((b) => {
-      rows.push(bookRow(b.name, b.emoji, b.name, counts[b.name] || 0, recentOf(b.name), b.tint));
+    items.forEach((b, index) => {
+      const palette = BOOK_PALETTE[index % BOOK_PALETTE.length];
+      rows.push(bookRow(b.name, b.emoji || '📚', b.name, counts[b.name] || 0, recentOf(b.name), palette.tint));
     });
     rows.push(bookRow('archive', '🗂', '归档与隐藏', state.events.filter((e) => e.archived).length, '', '#F0F1F3'));
     $('#bookRows').innerHTML = rows.join('');
