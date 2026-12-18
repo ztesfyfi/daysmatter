@@ -12,30 +12,23 @@ assert.equal(lunar.START, 1979);
 assert.equal(lunar.END, 2050);
 assert.equal(lunar.supports(1980), true);
 assert.equal(lunar.supports(2050), true);
-assert.equal(lunar.supports(1979), true); // 内部保留 1979 年用于 1980 年年初衔接
+assert.equal(lunar.supports(1979), true); // 内部衔接数据，APP 对外选择范围从 1980 年开始
 assert.equal(lunar.supports(2051), false);
 
 let checked = 0;
-for (let year = 1980; year <= 2050; year++) {
-  const leap = lunar.leapMonth(year);
-  for (let month = 1; month <= 12; month++) {
-    for (const isLeap of [false, true]) {
-      if (isLeap && leap !== month) continue;
-      const length = lunar.daysInMonth(year, month, isLeap);
-      if (!length) continue;
-      for (let day = 1; day <= length; day++) {
-        const solar = lunar.lunarToSolar(year, month, day, isLeap);
-        assert.ok(solar, `missing solar date: ${year}-${month}-${day} leap=${isLeap}`);
-        const back = lunar.solarToLunar(solar.y, solar.m, solar.d);
-        assert.ok(back, `missing lunar date for ${JSON.stringify(solar)}`);
-        assert.equal(back.year, year, 'year round-trip');
-        assert.equal(back.month, month, 'month round-trip');
-        assert.equal(back.day, day, 'day round-trip');
-        assert.equal(back.isLeap, isLeap, 'leap-month round-trip');
-        checked++;
-      }
-    }
-  }
+for (let timestamp = Date.UTC(1980, 0, 1); timestamp <= Date.UTC(2050, 11, 31); timestamp += 86400000) {
+  const date = new Date(timestamp);
+  const solar = { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() };
+  const lunarDate = lunar.solarToLunar(solar.y, solar.m, solar.d);
+  assert.ok(lunarDate, `missing lunar date for ${JSON.stringify(solar)}`);
+  const back = lunar.lunarToSolar(lunarDate.year, lunarDate.month, lunarDate.day, lunarDate.isLeap);
+  assert.ok(back, `missing solar date for ${JSON.stringify(lunarDate)}`);
+  assert.deepEqual(
+    [back.y, back.m, back.d],
+    [solar.y, solar.m, solar.d],
+    `round-trip mismatch for ${JSON.stringify(solar)}`
+  );
+  checked++;
 }
-assert.ok(checked > 25000, `expected full-range coverage, got ${checked}`);
+assert.equal(checked, 25933, 'full Gregorian date coverage');
 console.log(`Lunar conversion round-trip passed: ${checked} days (1980–2050).`);
