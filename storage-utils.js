@@ -24,5 +24,22 @@
     }
     return { ok: true, backupUpdated: false, error: backupRead ? null : new Error('无法读取旧数据用于备份') };
   }
-  window.KeduStorage = Object.freeze({ persist });
+  function restore(storage, primaryKey, backupKey, normalize) {
+    let primaryError = null;
+    try {
+      const raw = storage.getItem(primaryKey);
+      if (raw) return { value: normalize(JSON.parse(raw)), source: 'primary', primaryError: null, backupError: null };
+    } catch (error) { primaryError = error; }
+    let backupError = null;
+    try {
+      const backup = storage.getItem(backupKey);
+      if (backup) {
+        const value = normalize(JSON.parse(backup));
+        try { storage.setItem(primaryKey, JSON.stringify(value)); } catch (error) { /* recovered value remains usable in memory */ }
+        return { value, source: 'backup', primaryError, backupError: null };
+      }
+    } catch (error) { backupError = error; }
+    return { value: null, source: 'empty', primaryError, backupError };
+  }
+  window.KeduStorage = Object.freeze({ persist, restore });
 })();
