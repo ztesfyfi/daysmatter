@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>刻度 · 倒数日</title>
-<meta name="theme-color" content="#2E7CF6">
+<meta name="theme-color" content="#2E7CF6" id="themeColorMeta">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -225,6 +225,19 @@
       <button class="icon-btn" data-close="settingsModal" aria-label="关闭">✕</button>
     </div>
     <div class="modal-body">
+      <section class="set-block">
+        <h3>外观</h3>
+        <div class="set-row">
+          <label for="setThemeMode">主题模式</label>
+          <span class="spacer"></span>
+          <select id="setThemeMode" class="mini-select" aria-label="主题模式">
+            <option value="system">跟随系统</option>
+            <option value="light">浅色模式</option>
+            <option value="dark">深色模式</option>
+          </select>
+        </div>
+        <p class="set-desc">跟随 Android 系统的深色/浅色外观，也可在此手动固定主题。设置保存在本机。</p>
+      </section>
       <section class="set-block">
         <h3>提醒通知</h3>
         <p class="set-desc">由 Android 系统闹钟触发，APP 退出后仍可提醒。手机重启后自动恢复；实际送达受系统权限与省电策略影响。</p>
