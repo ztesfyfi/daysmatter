@@ -689,7 +689,7 @@
     const value = current.order;
     current.order = other.order;
     other.order = value;
-    save();
+    if (!save()) { render(); return; }
     render();
     openEditor(id);
   }
@@ -1012,7 +1012,7 @@
       const nextOrder = state.events.reduce((max, ev) => Math.max(max, Number(ev.order) || 0), -1) + 1;
       state.events.push(Object.assign({ id: uid(), createdAt: Date.now(), order: nextOrder, pinned: false }, base));
     }
-    save();
+    if (!save()) { render(); return; }
     render();
     closeModal(editModal);
     toast(editing ? '已保存' : '已添加');
@@ -1023,7 +1023,7 @@
     if (!ev) return;
     if (!confirm(`删除「${ev.title}」？`)) return;
     state.events = state.events.filter((e) => e.id !== id);
-    save();
+    if (!save()) { render(); return; }
     render();
     closeModal(editModal);
     toast('已删除');
@@ -1075,7 +1075,11 @@
     state.settings.extraHolidays = extraHolidays;
     state.settings.extraWorkdays = extraWorkdays;
     holidayCache.clear();
-    save();
+    if (!save()) {
+      updateNotifyUI();
+      render();
+      return;
+    }
     updateNotifyUI();
     render();
   }
@@ -1409,7 +1413,7 @@
     const p = BOOK_PALETTE[books().length % BOOK_PALETTE.length];
     const emoji = BOOK_EMOJI[books().length % BOOK_EMOJI.length];
     state.books.push({ name, emoji, color: p.color, tint: p.tint });
-    save();
+    if (!save()) { render(); return; }
     render();
     toast(`已添加「${name}」`);
   }
@@ -1417,9 +1421,14 @@
   function setArchived(id, val) {
     const ev = state.events.find((e) => e.id === id);
     if (!ev) return;
+    const previousView = ui.view;
     ev.archived = val;
     if (!val && ui.view === 'archive') ui.view = 'list';
-    save();
+    if (!save()) {
+      ui.view = previousView;
+      render();
+      return;
+    }
     render();
     closeModal(editModal);
     toast(val ? '已归档，可在「归档与隐藏」里找回' : '已恢复到清单');
@@ -1578,7 +1587,8 @@
     $('#btnReset').addEventListener('click', () => {
       if (!confirm('清空所有倒数日与设置？此操作不可撤销。')) return;
       state = { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
-      save(); render(); closeModal(settingsModal); toast('已清空');
+      if (!save()) { render(); return; }
+      render(); closeModal(settingsModal); toast('已清空');
     });
     $('#btnRequestNotify').addEventListener('click', requestNotify);
     $('#btnExactAlarm').addEventListener('click', () => {
