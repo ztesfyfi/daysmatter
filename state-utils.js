@@ -84,6 +84,7 @@
         settings.workdayMode = d.settings && d.settings.useAutoHolidays === false ? 'weekends' : 'china';
       }
       settings.useAutoHolidays = settings.workdayMode === 'china';
+      if (!['system', 'light', 'dark'].includes(settings.themeMode)) settings.themeMode = 'system';
       if (!Number.isInteger(Number(settings.quarterLeadWorkdays)) ||
           Number(settings.quarterLeadWorkdays) < 0 || Number(settings.quarterLeadWorkdays) > 365) {
         throw new Error('季度提醒提前工作日数无效');
