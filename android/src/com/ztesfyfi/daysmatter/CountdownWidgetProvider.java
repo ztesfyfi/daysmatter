@@ -113,7 +113,11 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             } else {
                 int days = daysUntil(item.optString("targetDate", ""));
                 if (days == Integer.MIN_VALUE || days < 0) continue;
-                item.put("count", days);
+                try {
+                    item.put("count", days);
+                } catch (org.json.JSONException ignored) {
+                    continue;
+                }
             }
             result.put(item);
         }
