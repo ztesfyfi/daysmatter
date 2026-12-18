@@ -173,7 +173,7 @@
           <div class="grid-3">
             <div class="field"><label for="fLunarMonth">农历月</label><select id="fLunarMonth"></select></div>
             <div class="field"><label for="fLunarDay">农历日</label><select id="fLunarDay"></select></div>
-            <div class="field"><label for="fLunarYear">起始农历年</label><input type="number" id="fLunarYear" min="1980" max="2050" placeholder="如 1990"></div>
+            <div class="field"><label for="fLunarYear">起始农历年</label><input type="number" id="fLunarYear" min="1901" max="2100" placeholder="如 1990"></div>
           </div>
           <label class="checkline"><input type="checkbox" id="fLeap"> 闰月（仅该年有此闰月时生效，否则按平月）</label>
           <p class="hint" id="lunarHint">—</p>
@@ -371,7 +371,7 @@
       </section>
       <section class="set-block">
         <h3>农历范围</h3>
-        <p class="set-desc" id="guideLunarRange">农历数据 1980—2050，其余年份可对照香港天文台公历农历对照表补充。</p>
+        <p class="set-desc" id="guideLunarRange">农历数据覆盖 1901—2100，以 ChineseZodiac.com 月份初一数据为基础，并以香港天文台对照表校验。</p>
       </section>
       <div class="modal-foot"><span class="spacer"></span><button class="btn btn-primary" data-close="guideModal">知道了</button></div>
     </div>
