@@ -68,7 +68,7 @@
   let ui = { view: 'list', book: 'all', sort: 'soon' };
 
   const BACKUP_KEY = STORE_KEY + '-backup';
-  const DATA_SCHEMA_VERSION = 1;
+  const DATA_SCHEMA_VERSION = 2;
 
   function isValidISODate(value) {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -1071,53 +1071,131 @@
   }
 
   function exportData() {
-    const text = JSON.stringify({
-      format: 'daysmatter-backup',
-      schemaVersion: DATA_SCHEMA_VERSION,
-      exportedAt: new Date().toISOString(),
-      ...state
-    }, null, 2);
+    const envelope = DataTransferKit.makeEnvelope('daysmatter-backup', state, DATA_SCHEMA_VERSION);
+    const text = JSON.stringify(envelope, null, 2);
     if (window.AndroidBridge && AndroidBridge.saveText) {
       AndroidBridge.saveText(`刻度备份-${toISO(TODAY)}.json`, text);
-      toast('已导出备份');
+      toast('已导出带完整性校验的备份');
       return;
     }
     const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = `刻度备份-${toISO(TODAY)}.json`;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('已导出备份');
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('已导出带完整性校验的备份');
   }
 
-  function importData(file) {
+  function mergeImportedState(imported) {
+    const merged = JSON.parse(JSON.stringify(state));
+    const existing = new Map(merged.events.map((event) => [event.id, event]));
+    let added = 0, skipped = 0, conflicts = 0;
+    let nextOrder = merged.events.reduce((max, event) => Math.max(max, Number(event.order) || 0), -1) + 1;
+    for (const source of imported.events) {
+      const event = JSON.parse(JSON.stringify(source));
+      const current = existing.get(event.id);
+      if (current && JSON.stringify(current) === JSON.stringify(event)) { skipped++; continue; }
+      if (current) {
+        conflicts++;
+        event.id = uid();
+      }
+      event.order = nextOrder++;
+      merged.events.push(event);
+      existing.set(event.id, event);
+      added++;
+    }
+    const localBooks = Array.isArray(merged.books) ? merged.books : [];
+    const incomingBooks = Array.isArray(imported.books) ? imported.books : [];
+    const names = new Set(localBooks.map((book) => book.name));
+    for (const book of incomingBooks) {
+      if (!names.has(book.name)) { localBooks.push(JSON.parse(JSON.stringify(book))); names.add(book.name); }
+    }
+    merged.books = localBooks.length ? localBooks : null;
+    // 合并模式保留本机提醒、时间与工作日偏好，避免另一台设备覆盖本机设置。
+    return { state: merged, added, skipped, conflicts };
+  }
+
+  function applyImportedState(imported, mode) {
+    const previous = state;
+    let next = imported;
+    let summary = '';
+    if (mode === 'merge') {
+      const result = mergeImportedState(imported);
+      next = result.state;
+      summary = `合并预览：新增 ${result.added} 条，重复跳过 ${result.skipped} 条，ID 冲突另存为新事件 ${result.conflicts} 条。倒数本按名称合并；本机设置保留。是否继续？`;
+    } else {
+      summary = `覆盖预览：将用备份中的 ${imported.events.length} 条事件、倒数本和设置替换本机数据。当前数据会先自动备份。是否继续？`;
+    }
+    if (!window.confirm(summary)) return false;
+    state = next;
+    if (!save()) {
+      state = previous;
+      throw new Error('保存失败，已保留当前数据');
+    }
+    render();
+    closeModal(settingsModal);
+    toast(mode === 'merge' ? '已合并数据' : '已覆盖导入数据');
+    return true;
+  }
+
+  function parseImportObject(parsed) {
+    // 新格式带校验值；旧版 daysmatter-backup 与裸 state JSON 继续兼容。
+    return normalizeState(DataTransferKit.unwrap(parsed));
+  }
+
+  function importData(file, mode) {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(reader.result);
-        // 同时兼容早期直接导出的 state 格式和带版本号的新备份格式。
-        const candidate = parsed && parsed.data && parsed.format === 'daysmatter-backup'
-          ? parsed.data : parsed;
-        const imported = normalizeState(candidate);
-        const summary = `将导入 ${imported.events.length} 条事件，${(imported.books || []).length} 个倒数本。当前数据会先自动备份。是否继续？`;
-        if (!window.confirm(summary)) return;
-
-        const previous = state;
-        state = imported;
-        if (!save()) {
-          state = previous;
-          throw new Error('保存失败，已保留当前数据');
-        }
-        render();
-        closeModal(settingsModal);
-        toast(`已安全导入 ${state.events.length} 条记录`);
+        const imported = parseImportObject(JSON.parse(reader.result));
+        applyImportedState(imported, mode);
       } catch (err) {
         toast('导入失败：' + err.message);
       }
     };
     reader.onerror = () => toast('读取备份文件失败');
     reader.readAsText(file);
+  }
+
+  async function createSyncCode() {
+    try {
+      const code = await DataTransferKit.encodeSyncCode(state);
+      $('#syncCodeText').value = code;
+      $('#syncCodeText').readOnly = true;
+      $('#syncCodeTitle').textContent = '跨设备同步码';
+      $('#btnApplySyncCode').hidden = true;
+      $('#btnCopySyncCode').hidden = false;
+      openModal(syncModal);
+      $('#syncCodeText').focus();
+      $('#syncCodeText').select();
+      toast(code.startsWith('KD2G:') ? '已生成压缩同步码' : '已生成同步码');
+    } catch (e) { toast('生成同步码失败：' + e.message); }
+  }
+
+  async function applySyncCode() {
+    try {
+      const imported = normalizeState(await DataTransferKit.decodeSyncCode($('#syncCodeText').value));
+      const mode = $('#syncImportMode').value;
+      if (applyImportedState(imported, mode)) closeModal(syncModal);
+    } catch (e) { toast('同步码导入失败：' + e.message); }
+  }
+
+  async function copySyncCode() {
+    const field = $('#syncCodeText');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(field.value);
+      } else {
+        field.focus(); field.select();
+        if (!document.execCommand('copy')) throw new Error('复制失败，请长按文本手动复制');
+      }
+      toast('同步码已复制');
+    } catch (e) {
+      field.focus(); field.select();
+      toast(e.message || '请长按文本手动复制');
+    }
   }
 
   /* ---------------- Android 原生提醒 ---------------- */
@@ -1411,7 +1489,7 @@
 
     // 弹窗关闭
     $$('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal($('#' + b.dataset.close))));
-    const masks = [editModal, settingsModal, calcModal, guideModal];
+    const masks = [editModal, settingsModal, calcModal, guideModal, syncModal];
     masks.forEach((mask) => {
       mask.addEventListener('mousedown', (e) => { if (e.target === mask) closeModal(mask); });
     });
@@ -1469,11 +1547,21 @@
     $('#setHolidays').addEventListener('blur', saveSettings);
     $('#setWorkdays').addEventListener('blur', saveSettings);
     $('#btnExport').addEventListener('click', exportData);
-    $('#btnImport').addEventListener('click', () => $('#importFile').click());
+    $('#btnImportMerge').addEventListener('click', () => { $('#importFile').dataset.mode = 'merge'; $('#importFile').click(); });
+    $('#btnImportReplace').addEventListener('click', () => { $('#importFile').dataset.mode = 'replace'; $('#importFile').click(); });
     $('#importFile').addEventListener('change', (e) => {
-      if (e.target.files && e.target.files[0]) importData(e.target.files[0]);
+      if (e.target.files && e.target.files[0]) importData(e.target.files[0], e.target.dataset.mode || 'replace');
       e.target.value = '';
     });
+    $('#btnCreateSyncCode').addEventListener('click', createSyncCode);
+    $('#btnImportSyncCode').addEventListener('click', () => {
+      $('#syncCodeTitle').textContent = '导入跨设备同步码';
+      $('#syncCodeText').value = ''; $('#syncCodeText').readOnly = false;
+      $('#btnApplySyncCode').hidden = false; $('#btnCopySyncCode').hidden = true;
+      openModal(syncModal);
+    });
+    $('#btnApplySyncCode').addEventListener('click', applySyncCode);
+    $('#btnCopySyncCode').addEventListener('click', copySyncCode);
     $('#btnReset').addEventListener('click', () => {
       if (!confirm('清空所有倒数日与设置？此操作不可撤销。')) return;
       state = { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
