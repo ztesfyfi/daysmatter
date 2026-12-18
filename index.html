@@ -145,6 +145,8 @@
         <input type="text" id="fTitle" maxlength="40" placeholder="例如：结婚纪念日 / 项目上线 / 季度结账" autocomplete="off">
       </div>
 
+      <label class="checkline"><input type="checkbox" id="fPinned"> 置顶此事件（优先显示在列表和头条）</label>
+      <div class="set-row" id="eventOrderControls" hidden><span class="label">自定义顺序</span><span class="spacer"></span><button type="button" class="btn btn-ghost btn-sm" id="btnMoveUp">上移</button><button type="button" class="btn btn-ghost btn-sm" id="btnMoveDown">下移</button></div>
       <div class="field">
         <span class="label">类型</span>
         <div class="segmented" id="kindSeg">
