@@ -1,6 +1,12 @@
 /* Local backup integrity and offline sync-code helpers. No network access. */
 (() => {
   'use strict';
+  const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
+  const MAX_SYNC_CODE_CHARS = 4 * 1024 * 1024;
+  const byteLength = (text) => new TextEncoder().encode(text).byteLength;
+  const assertPayloadSize = (text) => {
+    if (byteLength(text) > MAX_PAYLOAD_BYTES) throw new Error('备份数据超过 2 MB 限制');
+  };
   const checksum = (text) => {
     let hash = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) {
@@ -30,7 +36,9 @@
       return { events: value.events, settings: value.settings, books: value.books };
     }
     if (!value.data || typeof value.data !== 'object') throw new Error('备份缺少数据主体');
-    if (value.checksum && checksum(JSON.stringify(value.data)) !== value.checksum) {
+    const serializedData = JSON.stringify(value.data);
+    assertPayloadSize(serializedData);
+    if (value.checksum && checksum(serializedData) !== value.checksum) {
       throw new Error('完整性校验失败，数据可能已损坏或被修改');
     }
     if (value.schemaVersion >= 2 && !value.checksum) throw new Error('备份缺少完整性校验值');
@@ -68,14 +76,21 @@
   };
   const decodeSyncCode = async (code) => {
     const value = String(code || '').trim();
+    if (value.length > MAX_SYNC_CODE_CHARS) throw new Error('同步码过大，请改用 JSON 文件备份');
     if (value.startsWith('KD2G:')) {
       if (typeof DecompressionStream === 'undefined') throw new Error('当前设备不支持解压此同步码，请在较新设备生成普通同步码或使用 JSON 备份');
       const compressedBytes = base64ToBytes(value.slice(5));
       const stream = new Blob([compressedBytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-      const text = await new Response(stream).text();
+      const buffer = await new Response(stream).arrayBuffer();
+      if (buffer.byteLength > MAX_PAYLOAD_BYTES) throw new Error('解压后的备份超过 2 MB 限制');
+      const text = new TextDecoder().decode(buffer);
       return unwrap(JSON.parse(text), 'daysmatter-sync');
     }
-    if (value.startsWith('KD2:')) return unwrap(JSON.parse(base64ToText(value.slice(4))), 'daysmatter-sync');
+    if (value.startsWith('KD2:')) {
+      const text = base64ToText(value.slice(4));
+      assertPayloadSize(text);
+      return unwrap(JSON.parse(text), 'daysmatter-sync');
+    }
     throw new Error('同步码格式不正确，应以 KD2: 或 KD2G: 开头');
   };
   window.DataTransferKit = { checksum, makeEnvelope, unwrap, encodeSyncCode, decodeSyncCode };
