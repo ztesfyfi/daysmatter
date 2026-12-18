@@ -30,7 +30,20 @@ def download_year(year: int) -> tuple[int, list[tuple[dt.date, int, int | None]]
     for attempt in range(3):
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
-                body = response.read().decode("utf-8-sig")
+                raw = response.read()
+                declared_charset = response.headers.get_content_charset()
+            # HKO's older text tables are not consistently UTF-8.
+            # Try the server declaration and legacy Traditional-Chinese encodings.
+            encodings = [declared_charset, "utf-8-sig", "big5", "cp950", "gb18030"]
+            body = None
+            for encoding in dict.fromkeys(item for item in encodings if item):
+                try:
+                    body = raw.decode(encoding)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if body is None:
+                raise UnicodeError(f"HKO {year}: unsupported text encoding")
             rows = []
             for line in body.splitlines():
                 match = ROW_RE.match(line)
