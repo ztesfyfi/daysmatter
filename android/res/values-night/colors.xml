@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#20242D</color>
+    <color name="widget_border">#3A414D</color>
+    <color name="widget_title">#F1F3F7</color>
+    <color name="widget_count">#78A9FF</color>
+    <color name="widget_date">#AAB3C2</color>
+    <color name="widget_secondary">#C0C7D2</color>
+</resources>
