@@ -94,7 +94,6 @@ KS_PASS=你的密码 ./android/build.sh
 
 ## 已知限制
 
-- WebView 容器未接入系统级通知（Android 通知需要原生调度与权限），APK 内以「提醒」页作为提醒入口
 - 农历数据覆盖 1980—2050；此范围外可在 `lunar-data.js` 末尾按同样 6 字符格式续写，权威日期对照[香港天文台公历农历对照表](https://www.hko.gov.hk/tc/gts/time/conversion.htm)
 - 数据存在本机，换设备请用「导出备份 / 导入备份」
 
