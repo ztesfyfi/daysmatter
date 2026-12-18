@@ -856,7 +856,7 @@
     }
     if (!lunarYearOK(y)) {
       hint.className = 'hint warn';
-      hint.textContent = `农历数据仅覆盖 ${LUNAR_MIN}—${LUNAR_MAX} 年。其余年份可对照香港天文台公历农历对照表补充 lunar-data.js。`;
+      hint.textContent = `农历数据仅覆盖 ${LUNAR_MIN}—${LUNAR_MAX} 年。1901—2100 年数据由 ChineseZodiac.com 月份初一资料构建，并以香港天文台对照表校验。`;
       return;
     }
     const leap = LunarCN.leapMonth(y);
@@ -972,7 +972,7 @@
     $('#setWorkdayMode').value = s.workdayMode || (s.useAutoHolidays ? 'china' : 'weekends');
     $('#setHolidays').value = s.extraHolidays.join('\n');
     $('#setWorkdays').value = s.extraWorkdays.join('\n');
-    $('#dataRangeNote').textContent = `农历数据 ${LUNAR_MIN}—${LUNAR_MAX} 年（内置），其余年份可对照香港天文台数据补充。数据保存在本机浏览器。`;
+    $('#dataRangeNote').textContent = `农历数据 ${LUNAR_MIN}—${LUNAR_MAX} 年（内置），数据由 ChineseZodiac.com 月份初一资料构建，并以香港天文台对照表校验。数据保存在本机。`;
     updateNotifyUI();
     openModal(settingsModal);
   }
@@ -1385,7 +1385,7 @@
     const lunar = LunarCN.solarToLunar(d.getFullYear(), d.getMonth() + 1, d.getDate());
     const lunarText = lunar
       ? LunarCN.describe(lunar.year, lunar.month, lunar.day, lunar.isLeap)
-      : '农历超出 1980—2050 范围';
+      : '农历超出 1901—2100 范围';
     $('#calcOut').innerHTML = `<b>${Math.abs(diff)}</b> 天<span class="muted">（${diff >= 0 ? '之后' : '之前'}）</span><br>
       ${fmtCN(d)} ${weekday(d)}<br>
       <span class="muted">${lunarText} · ${wd} 个工作日</span>`;
