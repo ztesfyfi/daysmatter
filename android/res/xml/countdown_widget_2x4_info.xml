@@ -7,5 +7,6 @@
     android:minHeight="250dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="250dp"
+    android:updatePeriodMillis="1800000"
     android:resizeMode="none"
     android:widgetCategory="home_screen" />
