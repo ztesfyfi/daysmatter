@@ -1,0 +1,63 @@
+name: Prepare lunar source data
+
+on:
+  push:
+    branches:
+      - feature/lunar-data-1901-2100
+    paths:
+      - ".github/workflows/prepare-lunar-data.yml"
+      - "scripts/build-lunar-data.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download and verify ChineseZodiac month data
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data/upstream
+          BASE="https://chinesezodiac.com/data/chinese-calendar/v1"
+          curl --fail --location --silent --show-error "$BASE/index.json" -o /tmp/index.json
+          curl --fail --location --silent --show-error "$BASE/lunar-months.json" -o data/upstream/lunar-months.json
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          index = json.loads(pathlib.Path("/tmp/index.json").read_text(encoding="utf-8"))
+          source = pathlib.Path("data/upstream/lunar-months.json").read_bytes()
+          entry = next(item for item in index["files"] if item["path"] == "lunar-months.json")
+          if len(source) != entry["bytes"]:
+              raise SystemExit("ChineseZodiac lunar-months.json size mismatch")
+          if hashlib.sha256(source).hexdigest() != entry["sha256"]:
+              raise SystemExit("ChineseZodiac lunar-months.json SHA-256 mismatch")
+          if index.get("licence") != "CC-BY-4.0":
+              raise SystemExit("Unexpected ChineseZodiac data licence")
+          print("Verified ChineseZodiac dataset", index["version"])
+          PY
+
+      - name: Generate compact month-start data
+        run: python3 scripts/build-lunar-data.py
+
+      - name: Commit generated app data
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf data/upstream
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lunar-data.js
+          if git diff --cached --quiet; then
+            echo "Generated lunar data is already current."
+          else
+            git commit -m "Import verified 1901-2100 lunar month starts"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
