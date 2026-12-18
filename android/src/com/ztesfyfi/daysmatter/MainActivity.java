@@ -299,6 +299,15 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void updateWidget(String json) {
+            try {
+                CountdownWidgetProvider.updateAll(MainActivity.this, json);
+            } catch (Exception ignored) {
+                // Widget failures must not affect the main app.
+            }
+        }
+
+        @JavascriptInterface
         public String scheduleReminders(String json) {
             try {
                 ReminderScheduler.ensureChannel(MainActivity.this);

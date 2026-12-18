@@ -37,12 +37,13 @@ jobs:
           node tests/storage-utils.test.js
           node tests/state-utils.test.js
           node tests/reminder-scheduler.test.js
+          node tests/home-widget.test.js
           node tests/data-transfer.test.js
           node tests/workday-data.test.js
           node tests/lunar-roundtrip.test.js
 
       - name: Android Manifest XML 检查
-        run: python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.xml'); print('AndroidManifest.xml OK')"
+        run: python3 -c "import pathlib, xml.etree.ElementTree as ET; files=list(pathlib.Path('android').rglob('*.xml')); [ET.parse(p) for p in files]; print(f'{len(files)} Android XML files OK')"
 
       - name: 准备 Android SDK
         run: |
