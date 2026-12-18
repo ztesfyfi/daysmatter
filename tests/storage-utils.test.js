@@ -50,4 +50,29 @@ assert.equal(readable.ok, true);
 assert.equal(readable.backupUpdated, false);
 assert.equal(readFails.saved[0], 'main');
 
-console.log('Storage persistence tests passed.');
+
+const normalizeIdentity = (v) => { if (!v || !Array.isArray(v.events)) throw new Error('invalid state'); return v; };
+const primaryValid = memoryStorage({ main: JSON.stringify({ events: [{ id: 'p' }] }), backup: JSON.stringify({ events: [{ id: 'b' }] }) });
+assert.equal(context.window.KeduStorage.restore(primaryValid, 'main', 'backup', normalizeIdentity).source, 'primary');
+const brokenPrimary = memoryStorage({ main: '{broken', backup: JSON.stringify({ events: [{ id: 'restored' }] }) });
+const restored = context.window.KeduStorage.restore(brokenPrimary, 'main', 'backup', normalizeIdentity);
+assert.equal(restored.source, 'backup');
+assert.equal(restored.value.events[0].id, 'restored');
+assert.equal(JSON.parse(brokenPrimary.data.get('main')).events[0].id, 'restored');
+const brokenBoth = memoryStorage({ main: '{broken', backup: '{also-broken' });
+const unavailable = context.window.KeduStorage.restore(brokenBoth, 'main', 'backup', normalizeIdentity);
+assert.equal(unavailable.source, 'empty');
+assert.ok(unavailable.primaryError);
+assert.ok(unavailable.backupError);
+const denied = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } };
+const deniedResult = context.window.KeduStorage.restore(denied, 'main', 'backup', normalizeIdentity);
+assert.equal(deniedResult.source, 'empty');
+assert.ok(deniedResult.primaryError);
+assert.ok(deniedResult.backupError);
+const restoreWriteDenied = memoryStorage({ main: 'broken', backup: JSON.stringify({ events: [{ id: 'memory-only' }] }) });
+restoreWriteDenied.setItem = () => { throw new Error('QuotaExceededError'); };
+const memoryRecovered = context.window.KeduStorage.restore(restoreWriteDenied, 'main', 'backup', normalizeIdentity);
+assert.equal(memoryRecovered.source, 'backup');
+assert.equal(memoryRecovered.value.events[0].id, 'memory-only');
+
+console.log('Storage persistence and recovery tests passed.');
