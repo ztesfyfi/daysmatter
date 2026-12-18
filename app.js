@@ -79,9 +79,11 @@
   }
 
   function normalizeState(d) {
-    if (!d || typeof d !== 'object' || !Array.isArray(d.events)) {
+    if (!d || typeof d !== 'object' || Array.isArray(d) || !Array.isArray(d.events)) {
       throw new Error('备份缺少有效的 events 数组');
     }
+    if (d.events.length > 5000) throw new Error('事件数量超过 5000 条限制');
+    if (Array.isArray(d.books) && d.books.length > 100) throw new Error('倒数本数量超过 100 个限制');
     const ids = new Set();
     d.events.forEach((ev, index) => {
       if (ev && typeof ev === 'object') {
@@ -100,8 +102,8 @@
       }
       if (ids.has(ev.id)) throw new Error('存在重复的事件 ID：' + ev.id);
       ids.add(ev.id);
-      if (typeof ev.title !== 'string' || !ev.title.trim()) {
-        throw new Error('存在没有名称的事件');
+      if (typeof ev.title !== 'string' || !ev.title.trim() || ev.title.length > 200) {
+        throw new Error('事件名称为空或超过 200 个字符');
       }
       if (!['countdown', 'anniversary', 'task'].includes(ev.kind)) {
         throw new Error('存在无法识别的事件类型：' + ev.title);
@@ -160,8 +162,9 @@
       throw new Error('自动节假日设置格式不正确');
     }
     for (const key of ['extraHolidays', 'extraWorkdays']) {
-      if (!Array.isArray(settings[key]) || settings[key].some((v) => !isValidISODate(v))) {
-        throw new Error('设置中的日期列表格式不正确：' + key);
+      if (!Array.isArray(settings[key]) || settings[key].length > 5000 ||
+          settings[key].some((v) => !isValidISODate(v))) {
+        throw new Error('设置中的日期列表格式不正确或超过 5000 项：' + key);
       }
       settings[key] = Array.from(new Set(settings[key]));
     }
@@ -1161,6 +1164,10 @@
   }
 
   function importData(file, mode) {
+    if (!file || !Number.isFinite(file.size) || file.size > 2 * 1024 * 1024) {
+      toast('备份文件为空或超过 2 MB 限制');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
