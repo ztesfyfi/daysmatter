@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.util.Log;
 import android.provider.Settings;
 import android.net.Uri;
 import android.app.NotificationChannel;
@@ -17,6 +18,7 @@ public final class ReminderScheduler {
     public static final String CHANNEL_ID = "countdown_reminders";
     private static final String PREFS = "countdown_reminder_store";
     private static final String KEY = "alarms";
+    private static final String TAG = "ReminderScheduler";
     private ReminderScheduler() {}
 
     public static void ensureChannel(Context context) {
@@ -133,6 +135,9 @@ public final class ReminderScheduler {
         try {
             String saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]");
             replace(context, saved == null ? "[]" : saved);
-        } catch (Exception ignored) { }
+        } catch (Exception failure) {
+            // Keep the saved plan intact so a later app resume or permission grant can retry.
+            Log.e(TAG, "Failed to restore saved reminder alarms", failure);
+        }
     }
 }
