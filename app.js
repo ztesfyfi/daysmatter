@@ -197,14 +197,18 @@
 
   function save() {
     try {
-      const next = JSON.stringify(state);
-      const current = localStorage.getItem(STORE_KEY);
-      if (current) localStorage.setItem(BACKUP_KEY, current);
-      localStorage.setItem(STORE_KEY, next);
+      const result = KeduStorage.persist(window.localStorage, STORE_KEY, BACKUP_KEY, state);
+      if (!result.ok) {
+        toast('无法写入本机存储，数据不会被保存；请检查设备空间或存储权限');
+        return false;
+      }
+      if (!result.backupUpdated && result.error) {
+        toast('数据已保存，但旧数据备份未能更新；建议立即导出 JSON 备份');
+      }
       syncNativeReminders();
       return true;
     } catch (e) {
-      toast('无法写入本机存储，数据不会被保存');
+      toast('本机存储不可用，数据不会被保存；请导出或恢复备份');
       return false;
     }
   }
