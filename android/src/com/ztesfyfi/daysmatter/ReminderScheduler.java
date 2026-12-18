@@ -50,41 +50,73 @@ public final class ReminderScheduler {
         JSONArray previous = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"));
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) throw new IllegalStateException("AlarmManager 不可用");
-        if (previous != null) {
-            for (int i = 0; i < previous.length(); i++) {
-                JSONObject old = previous.optJSONObject(i);
-                if (old != null) cancel(context, am, old.optInt("requestCode"));
-            }
-        }
-        JSONArray accepted = new JSONArray();
+
+        // Validate the incoming plan before touching currently scheduled alarms.
+        java.util.HashSet<Integer> nextCodes = new java.util.HashSet<>();
         for (int i = 0; i < next.length(); i++) {
             JSONObject item = next.getJSONObject(i);
-            long at = item.getLong("at");
-            if (at <= System.currentTimeMillis()) continue;
             int code = item.getInt("requestCode");
-            Intent intent = new Intent(context, ReminderReceiver.class);
-            intent.setAction(context.getPackageName() + ".REMINDER." + code);
-            intent.putExtra("title", item.optString("title", "重要日期"));
-            intent.putExtra("body", item.optString("body", "今天有一件值得记住的事"));
-            intent.putExtra("notificationId", code);
-            PendingIntent pi = PendingIntent.getBroadcast(context, code, intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            if (Build.VERSION.SDK_INT >= 23) {
-                if (canScheduleExact(context)) {
-                    try {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-                    } catch (SecurityException revoked) {
-                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-                    }
-                } else {
+            if (!nextCodes.add(code)) throw new IllegalArgumentException("提醒 requestCode 重复：" + code);
+            item.getLong("at");
+        }
+
+        JSONArray accepted = new JSONArray();
+        try {
+            // Schedule the replacement first. Existing alarms remain active if a new plan fails.
+            for (int i = 0; i < next.length(); i++) {
+                JSONObject item = next.getJSONObject(i);
+                if (scheduleItem(context, am, item)) accepted.put(item);
+            }
+        } catch (Exception failure) {
+            // PendingIntent identity is stable by requestCode; restore old extras/times too,
+            // because an overlapping requestCode may already have been updated.
+            java.util.HashSet<Integer> oldCodes = new java.util.HashSet<>();
+            for (int i = 0; i < previous.length(); i++) {
+                JSONObject old = previous.optJSONObject(i);
+                if (old == null) continue;
+                int code = old.optInt("requestCode");
+                oldCodes.add(code);
+                try { scheduleItem(context, am, old); } catch (Exception ignored) { }
+            }
+            for (Integer code : nextCodes) if (!oldCodes.contains(code)) cancel(context, am, code);
+            throw failure;
+        }
+
+        // Only after every replacement has been scheduled do we remove obsolete alarms.
+        for (int i = 0; i < previous.length(); i++) {
+            JSONObject old = previous.optJSONObject(i);
+            if (old != null && !nextCodes.contains(old.optInt("requestCode"))) {
+                cancel(context, am, old.optInt("requestCode"));
+            }
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, accepted.toString()).apply();
+    }
+
+    private static boolean scheduleItem(Context context, AlarmManager am, JSONObject item) throws Exception {
+        long at = item.getLong("at");
+        if (at <= System.currentTimeMillis()) return false;
+        int code = item.getInt("requestCode");
+        Intent intent = new Intent(context, ReminderReceiver.class);
+        intent.setAction(context.getPackageName() + ".REMINDER." + code);
+        intent.putExtra("title", item.optString("title", "重要日期"));
+        intent.putExtra("body", item.optString("body", "今天有一件值得记住的事"));
+        intent.putExtra("notificationId", code);
+        PendingIntent pi = PendingIntent.getBroadcast(context, code, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        if (Build.VERSION.SDK_INT >= 23) {
+            if (canScheduleExact(context)) {
+                try {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                } catch (SecurityException revoked) {
                     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
                 }
             } else {
-                am.setExact(AlarmManager.RTC_WAKEUP, at, pi);
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
             }
-            accepted.put(item);
+        } else {
+            am.setExact(AlarmManager.RTC_WAKEUP, at, pi);
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, accepted.toString()).apply();
+        return true;
     }
 
     private static void cancel(Context context, AlarmManager am, int code) {
