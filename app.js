@@ -81,7 +81,7 @@
   const normalizeState = (d) => KeduState.normalize(d, DEFAULT_SETTINGS, KeduSecurity);
 
   function load() {
-    const restored = KeduStorage.restore(window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
+    const restored = KeduStorage.restoreFrom(() => window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
     if (restored.source === 'primary' || restored.source === 'backup') return restored.value;
     if (restored.primaryError || restored.backupError) {
       setTimeout(() => toast('本机数据或备份无法读取，请先导出/检查备份；未覆盖原始数据'), 0);
@@ -1180,10 +1180,6 @@
       const result = AndroidBridge.scheduleReminders(JSON.stringify(collectNativeReminders()));
       if (result && result.indexOf('失败') >= 0) console.warn(result);
     } catch (e) { console.warn('原生提醒同步失败', e); }
-  }
-
-  function notifySupported() {
-    return !IS_APP && typeof window.Notification !== 'undefined' && location.protocol !== 'file:';
   }
 
   function notifySupported() {
