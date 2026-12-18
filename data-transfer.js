@@ -64,7 +64,7 @@
         return 'KD2G:' + bytesToBase64(compressed);
       } catch (e) { /* older WebView: fall back to plain Base64 */ }
     }
-    return 'KD2:' + toBase64(text);
+    return 'KD2:' + textToBase64(text);
   };
   const decodeSyncCode = async (code) => {
     const value = String(code || '').trim();
