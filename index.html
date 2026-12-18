@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>刻度 · 倒数日</title>
-<meta name="theme-color" content="#2E7CF6">
+<meta name="theme-color" content="#2E7CF6" id="themeColorMeta">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -145,6 +145,8 @@
         <input type="text" id="fTitle" maxlength="40" placeholder="例如：结婚纪念日 / 项目上线 / 季度结账" autocomplete="off">
       </div>
 
+      <label class="checkline"><input type="checkbox" id="fPinned"> 置顶此事件（优先显示在列表和头条）</label>
+      <div class="set-row" id="eventOrderControls" hidden><span class="label">自定义顺序</span><span class="spacer"></span><button type="button" class="btn btn-ghost btn-sm" id="btnMoveUp">上移</button><button type="button" class="btn btn-ghost btn-sm" id="btnMoveDown">下移</button></div>
       <div class="field">
         <span class="label">类型</span>
         <div class="segmented" id="kindSeg">
@@ -224,8 +226,23 @@
     </div>
     <div class="modal-body">
       <section class="set-block">
+        <h3>外观</h3>
+        <div class="set-row">
+          <label for="setThemeMode">主题模式</label>
+          <span class="spacer"></span>
+          <select id="setThemeMode" class="mini-select" aria-label="主题模式">
+            <option value="system">跟随系统</option>
+            <option value="light">浅色模式</option>
+            <option value="dark">深色模式</option>
+          </select>
+        </div>
+        <p class="set-desc">跟随 Android 系统的深色/浅色外观，也可在此手动固定主题。设置保存在本机。</p>
+      </section>
+      <section class="set-block">
         <h3>提醒通知</h3>
-        <p class="set-desc">打开页面时会检查今天的提醒。浏览器通知需授权，未授权也能在「提醒」页查看。</p>
+        <p class="set-desc">由 Android 系统闹钟触发，APP 退出后仍可提醒。手机重启后自动恢复；实际送达受系统权限与省电策略影响。</p>
+        <label class="checkline"><input type="checkbox" id="setNotifyEnabled" checked> 开启系统提醒</label>
+        <div class="set-row"><label for="setReminderTime">每日提醒时间</label><span class="spacer"></span><input type="time" id="setReminderTime" value="09:00" class="mini-select" aria-label="每日提醒时间"></div>
         <div class="set-row">
           <span class="set-state" id="notifyState">未开启</span>
           <span class="spacer"></span>
@@ -253,26 +270,66 @@
 
       <section class="set-block">
         <h3>工作日规则</h3>
-        <label class="checkline"><input type="checkbox" id="setUseAuto"> 自动排除中国法定节假日（元旦、春节、清明、劳动节、端午、中秋、国庆）</label>
-        <p class="set-desc">节假日按年份推算：公历节日用固定日期，农历节日用农历数据换算。不预测临时调休，补班请写在下方。</p>
-        <div class="field"><label for="setHolidays">额外休息日</label><textarea id="setHolidays" rows="2" placeholder="YYYY-MM-DD，逗号或换行分隔"></textarea></div>
-        <div class="field"><label for="setWorkdays">调休补班日（算工作日）</label><textarea id="setWorkdays" rows="2" placeholder="YYYY-MM-DD，逗号或换行分隔"></textarea></div>
+        <div class="field">
+          <label for="setWorkdayMode">计算模式</label>
+          <select id="setWorkdayMode" class="mini-select">
+            <option value="weekends">仅周末双休</option>
+            <option value="china">中国官方节假日（2023—2026）</option>
+            <option value="custom">自定义日期（周末为默认休息日）</option>
+          </select>
+        </div>
+        <p class="set-desc">官方模式内置国务院办公厅公布的 2023—2026 年放假与补班安排；其他年份采用节日推算作为参考。自定义日期会覆盖默认规则：补班日优先级最高，其次是额外休息日。所有日期均保存在本机。</p>
+        <div class="field"><label for="setHolidays">额外休息日</label><textarea id="setHolidays" rows="3" placeholder="每行一个日期，例如：2026-02-16"></textarea></div>
+        <div class="field"><label for="setWorkdays">调休补班日（算工作日）</label><textarea id="setWorkdays" rows="3" placeholder="每行一个日期，例如：2026-02-14"></textarea></div>
       </section>
 
       <section class="set-block">
         <h3>数据</h3>
         <div class="set-row">
           <button class="btn btn-ghost btn-sm" id="btnExport">导出备份</button>
-          <button class="btn btn-ghost btn-sm" id="btnImport">导入备份</button>
+          <button class="btn btn-ghost btn-sm" id="btnImportMerge">合并导入</button>
+          <button class="btn btn-ghost btn-sm" id="btnImportReplace">覆盖导入</button>
+        </div>
+        <div class="set-row">
+          <button class="btn btn-primary btn-sm" id="btnCreateSyncCode">生成同步码</button>
+          <button class="btn btn-ghost btn-sm" id="btnImportSyncCode">导入同步码</button>
           <span class="spacer"></span>
           <button class="btn btn-danger-ghost btn-sm" id="btnReset">清空</button>
         </div>
         <p class="set-desc" id="dataRangeNote">—</p>
+        <p class="set-desc">备份包含完整性校验。合并导入保留本机设置；同步码仅用于两台设备间手动复制，不经过服务器、不上传数据。</p>
       </section>
 
       <div class="modal-foot">
         <span class="spacer"></span>
         <button type="button" class="btn btn-primary" data-close="settingsModal">完成</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 离线同步码 ========== -->
+<div class="modal-mask" id="syncModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="syncCodeTitle">
+    <div class="modal-head">
+      <h2 id="syncCodeTitle">跨设备同步码</h2>
+      <button class="icon-btn" data-close="syncModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="set-desc">同步码只包含本机数据。请通过你信任的方式复制到另一台设备；不要公开分享。</p>
+      <div class="field"><label for="syncCodeText">同步码</label><textarea id="syncCodeText" rows="7" spellcheck="false" placeholder="粘贴以 KD2: 或 KD2G: 开头的同步码"></textarea></div>
+      <div class="field" id="syncImportOptions">
+        <label for="syncImportMode">导入方式</label>
+        <select id="syncImportMode" class="mini-select">
+          <option value="merge">合并到本机（推荐）</option>
+          <option value="replace">覆盖本机数据</option>
+        </select>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="syncModal">关闭</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" id="btnCopySyncCode">复制同步码</button>
+        <button type="button" class="btn btn-primary" id="btnApplySyncCode" hidden>校验并导入</button>
       </div>
     </div>
   </div>
@@ -326,6 +383,11 @@
 
 <script src="lunar-data.js"></script>
 <script src="lunar.js"></script>
+<script src="workday-data.js"></script>
+<script src="data-transfer.js"></script>
+<script src="security-utils.js"></script>
+<script src="storage-utils.js"></script>
+<script src="state-utils.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

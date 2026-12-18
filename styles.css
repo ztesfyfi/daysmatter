@@ -781,3 +781,63 @@ section[hidden] { display: none !important; }
 .book-card.add > span { z-index: 3; }
 .row-block { gap: 4px; padding: 0 6px; }
 .row-block .unit { font-size: 10.5px; letter-spacing: .01em; opacity: .92; }
+
+/* 事件置顶与顺序控制 */
+#eventOrderControls { margin: -4px 0 12px; }
+#eventOrderControls .label { color: var(--muted, #777); font-size: 13px; }
+
+
+/* ---------------- 深色模式 ---------------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --blue: #6B9FFF; --blue-deep: #4E86EE; --blue-soft: #243653;
+  --bg: #151922; --card: #202631; --ink: #F1F3F6; --ink-2: #C5CBD5;
+  --muted: #9AA3B1; --faint: #788291; --line: #394250;
+  --orange: #F0A04C; --orange-deep: #E79A4D; --red: #F07870;
+  --green: #45BE8B; --purple: #A69BEF;
+  --shadow: 0 1px 2px rgba(0,0,0,.22), 0 8px 20px -14px rgba(0,0,0,.65);
+}
+:root[data-theme="dark"] body { background: #0E1218; color: var(--ink); }
+:root[data-theme="dark"] .app { background: var(--bg); box-shadow: 0 0 0 1px rgba(255,255,255,.035), 0 24px 60px -30px rgba(0,0,0,.8); }
+:root[data-theme="dark"] .day-row, :root[data-theme="dark"] .tool,
+:root[data-theme="dark"] .reminder-item, :root[data-theme="dark"] .quarter-item { border-color: #343D4A; }
+:root[data-theme="dark"] .day-row:hover, :root[data-theme="dark"] .tool:hover,
+:root[data-theme="dark"] .reminder-item:hover { border-color: #536174; }
+:root[data-theme="dark"] .empty-state, :root[data-theme="dark"] .reminder-empty { border-color: #46505E; }
+:root[data-theme="dark"] .book-card { border-color: #3A4350; }
+:root[data-theme="dark"] .book-card.add, :root[data-theme="dark"] .book-card.add::after { background: #252D38; }
+:root[data-theme="dark"] .book-row { border-bottom-color: #343D49; }
+:root[data-theme="dark"] .book-row:hover { background: #29323F; }
+:root[data-theme="dark"] .book-count { background: #343D49; color: var(--ink-2); }
+:root[data-theme="dark"] .tabbar { background: rgba(28,34,44,.96); border-top-color: #394250; }
+:root[data-theme="dark"] .modal-mask { background: rgba(0,0,0,.64); }
+:root[data-theme="dark"] .modal { background: #202631; }
+:root[data-theme="dark"] .modal-head .icon-btn:hover { background: #303A48; }
+:root[data-theme="dark"] .field input[type=text], :root[data-theme="dark"] .field input[type=number],
+:root[data-theme="dark"] .field input[type=date], :root[data-theme="dark"] .field input[type=time],
+:root[data-theme="dark"] .field select, :root[data-theme="dark"] .field textarea,
+:root[data-theme="dark"] .mini-select { background: #171D26; color: var(--ink); border-color: #414C5B; }
+:root[data-theme="dark"] .field input:focus, :root[data-theme="dark"] .field select:focus,
+:root[data-theme="dark"] .field textarea:focus { background: #1B2430; }
+:root[data-theme="dark"] .field input::placeholder, :root[data-theme="dark"] .field textarea::placeholder { color: #758091; }
+:root[data-theme="dark"] .segmented { background: #151B24; }
+:root[data-theme="dark"] .segmented button.active { background: #394657; color: #F4F6FA; }
+:root[data-theme="dark"] .hint { background: #29323E; border-left-color: #536174; }
+:root[data-theme="dark"] .hint.warn { background: #3B2D26; color: #F0B18F; border-left-color: var(--orange); }
+:root[data-theme="dark"] .btn-ghost { background: #252E3A; border-color: #465161; color: var(--ink-2); }
+:root[data-theme="dark"] .btn-ghost:hover { background: #303B49; }
+:root[data-theme="dark"] .btn-danger-ghost { border-color: #70413D; color: #F08C82; }
+:root[data-theme="dark"] .btn-danger-ghost:hover { background: #3A292B; }
+:root[data-theme="dark"] .set-block { border-bottom-color: #343D49; }
+:root[data-theme="dark"] .set-state { background: #343D49; }
+:root[data-theme="dark"] .set-state.on { background: #203D35; color: #6BD5A6; }
+:root[data-theme="dark"] .set-state.blocked { background: #452C2D; color: #F08C82; }
+:root[data-theme="dark"] .calc-out { background: #171D26; color: var(--ink-2); }
+:root[data-theme="dark"] .ri-days { background: #452C2D; color: #F08C82; }
+:root[data-theme="dark"] .ri-days.idle { background: #343D49; color: var(--muted); }
+:root[data-theme="dark"] .quarter-item.is-current { border-color: #405B80; background: #202F43; }
+:root[data-theme="dark"] .q-bar { background: #394250; }
+:root[data-theme="dark"] .chip { border-color: #394250; }
+:root[data-theme="dark"] .tab-item { color: #8993A2; }
+:root[data-theme="dark"] .tab-item.active { color: var(--blue); }
+:root[data-theme="dark"] .appbar { box-shadow: 0 2px 8px rgba(0,0,0,.3); }

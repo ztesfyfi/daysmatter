@@ -20,9 +20,14 @@
   };
   const DEFAULT_SETTINGS = {
     quarterLeadWorkdays: 3,
+    notificationsEnabled: true,
+    reminderHour: 9,
+    reminderMinute: 0,
+    workdayMode: 'china',
     useAutoHolidays: true,
     extraHolidays: [],
-    extraWorkdays: []
+    extraWorkdays: [],
+    themeMode: 'system'
   };
   // 对外公布的农历支持范围（1979 年为年初衔接数据，不对外提供选择）
   const LUNAR_MIN = LunarCN.START + 1;
@@ -53,36 +58,58 @@
   const fmtCN = (d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
   const fmtShort = (d) => `${d.getMonth() + 1}月${d.getDate()}日`;
   const weekday = (d) => WEEK[d.getDay()];
-  const esc = (s) => String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const esc = (s) => KeduSecurity.escapeHtml(s);
 
   let TODAY = startOfDay(new Date());
 
   /* ---------------- 存储 ---------------- */
+  const BACKUP_KEY = STORE_KEY + '-backup';
+  const DATA_SCHEMA_VERSION = 2;
+
   let state = load();
+  // Keep the last successfully persisted snapshot so failed writes roll back in-memory edits too.
+  let lastSavedState = JSON.stringify(state);
   let ui = { view: 'list', book: 'all', sort: 'soon' };
 
+  function isValidISODate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parts = value.split('-').map(Number);
+    const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    return date.getUTCFullYear() === parts[0] &&
+      date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2];
+  }
+
+  const normalizeState = (d) => KeduState.normalize(d, DEFAULT_SETTINGS, KeduSecurity);
+
   function load() {
-    try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (raw) {
-        const d = JSON.parse(raw);
-        return {
-          events: Array.isArray(d.events) ? d.events : [],
-          settings: Object.assign({}, DEFAULT_SETTINGS, d.settings || {}),
-          books: Array.isArray(d.books) ? d.books : null
-        };
-      }
-    } catch (e) { /* 忽略损坏数据 */ }
+    const restored = KeduStorage.restoreFrom(() => window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
+    if (restored.source === 'primary' || restored.source === 'backup') return restored.value;
+    if (restored.primaryError || restored.backupError) {
+      setTimeout(() => toast('本机数据或备份无法读取，请先导出/检查备份；未覆盖原始数据'), 0);
+      return { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
+    }
     return { events: seedEvents(), settings: { ...DEFAULT_SETTINGS }, books: null };
   }
 
   function save() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      const next = JSON.stringify(state);
+      const result = KeduStorage.persist(window.localStorage, STORE_KEY, BACKUP_KEY, next);
+      if (!result.ok) {
+        state = JSON.parse(lastSavedState);
+        toast('无法写入本机存储，已撤销本次修改；请检查设备空间或存储权限');
+        return false;
+      }
+      lastSavedState = next;
+      if (!result.backupUpdated && result.error) {
+        toast('数据已保存，但旧数据备份未能更新；建议立即导出 JSON 备份');
+      }
+      syncNativeReminders();
+      return true;
     } catch (e) {
-      toast('无法写入本机存储，数据不会被保存');
+      state = JSON.parse(lastSavedState);
+      toast('本机存储不可用，已撤销本次修改；请导出或恢复备份');
+      return false;
     }
   }
 
@@ -167,35 +194,37 @@
     const s = state.settings;
     if (s.extraWorkdays.includes(key)) return true;
     if (s.extraHolidays.includes(key)) return false;
+    if (s.workdayMode === 'china') {
+      if (typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[date.getFullYear()]) {
+        if (WORKDAY_CN.isHoliday(key)) return false;
+        if (WORKDAY_CN.isWorkday(key)) return true;
+      } else if (autoHolidays(date.getFullYear()).has(key)) return false;
+    }
     const w = date.getDay();
     if (w === 0 || w === 6) return false;
-    if (s.useAutoHolidays && autoHolidays(date.getFullYear()).has(key)) return false;
     return true;
   }
 
   /** 从 date 起（不含）往前找第 n 个工作日；n=0 返回 date 当天 */
   function workdaysBefore(date, n) {
     let d = startOfDay(date);
-    if (n <= 0) return d;
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    if (n === 0) return d;
     let count = 0;
-    let guard = 0;
     d = addDays(d, -1);
-    while (guard++ < 400) {
-      if (isWorkday(d)) {
-        count++;
-        if (count === n) return d;
-      }
-      d = addDays(d, -1);
+    while (count < n) {
+      if (isWorkday(d)) count++;
+      if (count < n) d = addDays(d, -1);
     }
     return d;
   }
 
-  /** (from, to] 之间的工作日数 */
+  /** (from, to] 之间的工作日数；不设置 400 天截断，长周期也必须完整计算。 */
   function workdaysBetween(from, to) {
-    let d = addDays(from, 1);
+    let d = addDays(startOfDay(from), 1);
+    const end = startOfDay(to);
     let n = 0;
-    let guard = 0;
-    while (d <= to && guard++ < 400) {
+    while (d <= end) {
       if (isWorkday(d)) n++;
       d = addDays(d, 1);
     }
@@ -459,7 +488,8 @@
   }
 
   function renderHeadline(list) {
-    const first = list.find((m) => (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0)) || list[0];
+    const first = list.find((m) => m.ev.pinned) ||
+      list.find((m) => (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0)) || list[0];
     const numEl = $('#hlNum');
     const tagEl = $('#hlTag');
     if (!first) {
@@ -512,7 +542,7 @@
     const lunarHTML = m.lunarText ? `<span class="dot">·</span><span class="lunar">${esc(m.lunarText)}</span>` : '';
     const sfx = isArchived ? '' : (passed || (isTask && m.workdaysLeft === 0) ? '已经' : '还有');
 
-    return `<button class="day-row" data-id="${m.id}">
+    return `<button class="day-row" data-id="${esc(m.id)}">
       <span class="row-main">
         <span class="row-name">${esc(m.title)}${sfx ? `<span class="sfx"> ${sfx}</span>` : ''}</span>
         <span class="row-meta">${esc(meta)}${lunarHTML}</span>
@@ -525,10 +555,37 @@
 
   function sortModels(list, mode) {
     const arr = list.slice();
-    if (mode === 'name') arr.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'));
-    else if (mode === 'created') arr.sort((a, b) => (b.ev.createdAt || 0) - (a.ev.createdAt || 0));
-    else arr.sort((a, b) => a.sort - b.sort);
+    arr.sort((a, b) => {
+      if (!!a.ev.pinned !== !!b.ev.pinned) return a.ev.pinned ? -1 : 1;
+      const orderDiff = Number(a.ev.order || 0) - Number(b.ev.order || 0);
+      if (orderDiff) return orderDiff;
+      if (mode === 'name') return a.title.localeCompare(b.title, 'zh-Hans-CN');
+      if (mode === 'created') return (b.ev.createdAt || 0) - (a.ev.createdAt || 0);
+      return a.sort - b.sort;
+    });
     return arr;
+  }
+
+  function moveEvent(id, direction) {
+    const ordered = activeEvents().slice().sort((a, b) => {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+      return Number(a.order || 0) - Number(b.order || 0);
+    });
+    const index = ordered.findIndex((ev) => ev.id === id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= ordered.length) return;
+    const current = ordered[index];
+    const other = ordered[target];
+    if (!!current.pinned !== !!other.pinned) {
+      toast('置顶事件与普通事件分区排序，请先调整置顶状态');
+      return;
+    }
+    const value = current.order;
+    current.order = other.order;
+    other.order = value;
+    if (!save()) { render(); return; }
+    render();
+    openEditor(id);
   }
 
   /* ---------------- 倒数本 ---------------- */
@@ -545,7 +602,7 @@
 
   function bookRow(id, emoji, name, n, recent, tint) {
     return `<button class="book-row" data-book="${esc(id)}">
-      <span class="book-ic" style="background:${tint || '#F0F1F3'}">${emoji}</span>
+      <span class="book-ic" style="background:${tint || '#F0F1F3'}">${esc(emoji)}</span>
       <span class="book-name">${esc(name)}</span>
       <span class="book-count">${n}</span>
       <span class="book-recent">${esc(recent)}</span>
@@ -562,9 +619,10 @@
     all.forEach((e) => { counts[e.category] = (counts[e.category] || 0) + 1; });
 
     const shelf = [`<button class="book-card add" id="btnAddBook"><span class="plus">＋</span><span>添加<br>新倒数本</span></button>`];
-    items.forEach((b) => {
-      shelf.push(`<button class="book-card" data-book="${esc(b.name)}" style="--bk:${b.color}">
-        <span class="bk-emoji">${b.emoji}</span>
+    items.forEach((b, index) => {
+      const palette = BOOK_PALETTE[index % BOOK_PALETTE.length];
+      shelf.push(`<button class="book-card" data-book="${esc(b.name)}" style="--bk:${palette.color}">
+        <span class="bk-emoji">${esc(b.emoji || '📚')}</span>
         <span class="bk-name">${esc(b.name)}</span>
         <span class="bk-count">${counts[b.name] || 0}</span>
       </button>`);
@@ -572,8 +630,9 @@
     $('#shelf').innerHTML = shelf.join('');
 
     const rows = [bookRow('all', '🌍', '全部', all.length, recentOf(null), '#EAF1FE')];
-    items.forEach((b) => {
-      rows.push(bookRow(b.name, b.emoji, b.name, counts[b.name] || 0, recentOf(b.name), b.tint));
+    items.forEach((b, index) => {
+      const palette = BOOK_PALETTE[index % BOOK_PALETTE.length];
+      rows.push(bookRow(b.name, b.emoji || '📚', b.name, counts[b.name] || 0, recentOf(b.name), palette.tint));
     });
     rows.push(bookRow('archive', '🗂', '归档与隐藏', state.events.filter((e) => e.archived).length, '', '#F0F1F3'));
     $('#bookRows').innerHTML = rows.join('');
@@ -593,14 +652,14 @@
       const right = m.kind === 'task'
         ? m.workdaysLeft === 0 ? '今天' : `${m.workdaysLeft} 个工作日`
         : m.days === 0 ? '今天' : `${m.days} 天`;
-      rows.push(`<button class="reminder-item" data-id="${m.id}" style="--cat:${m.catColor}">
+      rows.push(`<button class="reminder-item" data-id="${esc(m.id)}" style="--cat:${m.catColor}">
         <span class="ri-rail"></span>
         <span class="ri-body"><span class="ri-title">${esc(m.title)}</span><span class="ri-sub">${esc(m.dateText)} · ${esc(m.leadText)}</span></span>
         <span class="ri-days">${esc(right)}</span>
       </button>`);
     }
     for (const m of upcoming) {
-      rows.push(`<button class="reminder-item" data-id="${m.id}" style="--cat:${m.catColor}">
+      rows.push(`<button class="reminder-item" data-id="${esc(m.id)}" style="--cat:${m.catColor}">
         <span class="ri-rail" style="opacity:.35"></span>
         <span class="ri-body"><span class="ri-title">${esc(m.title)}</span><span class="ri-sub">${esc(m.dateText)} · ${esc(m.leadText)}</span></span>
         <span class="ri-days idle">${dayDiff(TODAY, m.startDate)} 天后</span>
@@ -671,7 +730,7 @@
   }
 
   function fillSelect(el, items) {
-    el.innerHTML = items.map((it) => `<option value="${it[0]}">${esc(it[1])}</option>`).join('');
+    el.innerHTML = items.map((it) => `<option value="${esc(it[0])}">${esc(it[1])}</option>`).join('');
   }
 
   function initFormOptions() {
@@ -725,6 +784,8 @@
     $('#fTitle').value = ev ? ev.title : '';
     $('#fCategory').value = ev ? ev.category : (form.kind === 'task' ? '工作' : '纪念');
     $('#fNote').value = ev ? (ev.note || '') : '';
+    $('#fPinned').checked = !!(ev && ev.pinned);
+    $('#eventOrderControls').hidden = !ev || !!ev.archived;
 
     if (ev && ev.kind === 'anniversary') {
       if (ev.calendar === 'lunar') {
@@ -794,7 +855,8 @@
       title,
       kind: form.kind,
       category: $('#fCategory').value,
-      note: $('#fNote').value.trim()
+      note: $('#fNote').value.trim(),
+      pinned: $('#fPinned').checked
     };
     const editing = state.events.find((x) => x.id === $('#fId').value);
 
@@ -841,9 +903,10 @@
     if (editing) {
       Object.assign(editing, base, { createdAt: editing.createdAt || Date.now() });
     } else {
-      state.events.push(Object.assign({ id: uid(), createdAt: Date.now() }, base));
+      const nextOrder = state.events.reduce((max, ev) => Math.max(max, Number(ev.order) || 0), -1) + 1;
+      state.events.push(Object.assign({ id: uid(), createdAt: Date.now(), order: nextOrder, pinned: false }, base));
     }
-    save();
+    if (!save()) { render(); return; }
     render();
     closeModal(editModal);
     toast(editing ? '已保存' : '已添加');
@@ -854,76 +917,290 @@
     if (!ev) return;
     if (!confirm(`删除「${ev.title}」？`)) return;
     state.events = state.events.filter((e) => e.id !== id);
-    save();
+    if (!save()) { render(); return; }
     render();
     closeModal(editModal);
     toast('已删除');
   }
 
   /* ---------------- 设置 ---------------- */
+  function applyTheme() {
+    const mode = ['system', 'light', 'dark'].includes(state.settings.themeMode) ? state.settings.themeMode : 'system';
+    const dark = mode === 'dark' || (mode === 'system' &&
+      !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const meta = document.getElementById('themeColorMeta');
+    if (meta) meta.setAttribute('content', dark ? '#151922' : '#2E7CF6');
+  }
+
+  if (window.matchMedia) {
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystemThemeChange = () => { if (state.settings.themeMode === 'system') applyTheme(); };
+    if (systemTheme.addEventListener) systemTheme.addEventListener('change', onSystemThemeChange);
+    else if (systemTheme.addListener) systemTheme.addListener(onSystemThemeChange);
+  }
+
   function openSettings() {
     const s = state.settings;
+    $('#setThemeMode').value = ['system', 'light', 'dark'].includes(s.themeMode) ? s.themeMode : 'system';
+    $('#setNotifyEnabled').checked = s.notificationsEnabled !== false;
+    $('#setReminderTime').value = `${pad(s.reminderHour == null ? 9 : s.reminderHour)}:${pad(s.reminderMinute == null ? 0 : s.reminderMinute)}`;
     $('#setQuarterLead').value = String(s.quarterLeadWorkdays);
-    $('#setUseAuto').checked = !!s.useAutoHolidays;
-    $('#setHolidays').value = s.extraHolidays.join(', ');
-    $('#setWorkdays').value = s.extraWorkdays.join(', ');
+    $('#setWorkdayMode').value = s.workdayMode || (s.useAutoHolidays ? 'china' : 'weekends');
+    $('#setHolidays').value = s.extraHolidays.join('\n');
+    $('#setWorkdays').value = s.extraWorkdays.join('\n');
     $('#dataRangeNote').textContent = `农历数据 ${LUNAR_MIN}—${LUNAR_MAX} 年（内置），其余年份可对照香港天文台数据补充。数据保存在本机浏览器。`;
     updateNotifyUI();
     openModal(settingsModal);
   }
 
   function parseDateList(text) {
-    return text.split(/[,，\s]+/).map((x) => x.trim()).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
+    const entries = String(text || '').split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean);
+    const invalid = entries.filter((x) => !isValidISODate(x));
+    if (invalid.length) throw new Error('日期格式无效：' + invalid.slice(0, 3).join('、') + (invalid.length > 3 ? '…' : ''));
+    return Array.from(new Set(entries)).sort();
   }
 
   function saveSettings() {
+    let extraHolidays, extraWorkdays;
+    try {
+      extraHolidays = parseDateList($('#setHolidays').value);
+      extraWorkdays = parseDateList($('#setWorkdays').value);
+    } catch (e) {
+      toast(e.message);
+      return;
+    }
+    const overlap = extraHolidays.filter((date) => extraWorkdays.includes(date));
+    if (overlap.length) {
+      toast('同一天不能同时设为休息日和补班日：' + overlap.slice(0, 2).join('、'));
+      return;
+    }
+    state.settings.themeMode = ['system', 'light', 'dark'].includes($('#setThemeMode').value) ? $('#setThemeMode').value : 'system';
+    state.settings.notificationsEnabled = $('#setNotifyEnabled').checked;
+    const reminderTime = $('#setReminderTime').value || '09:00';
+    const [reminderHour, reminderMinute] = reminderTime.split(':').map(Number);
+    state.settings.reminderHour = Number.isInteger(reminderHour) && reminderHour >= 0 && reminderHour <= 23 ? reminderHour : 9;
+    state.settings.reminderMinute = Number.isInteger(reminderMinute) && reminderMinute >= 0 && reminderMinute <= 59 ? reminderMinute : 0;
     state.settings.quarterLeadWorkdays = Number($('#setQuarterLead').value);
-    state.settings.useAutoHolidays = $('#setUseAuto').checked;
-    state.settings.extraHolidays = parseDateList($('#setHolidays').value);
-    state.settings.extraWorkdays = parseDateList($('#setWorkdays').value);
+    state.settings.workdayMode = $('#setWorkdayMode').value;
+    state.settings.useAutoHolidays = state.settings.workdayMode === 'china';
+    state.settings.extraHolidays = extraHolidays;
+    state.settings.extraWorkdays = extraWorkdays;
     holidayCache.clear();
-    save();
+    if (!save()) {
+      updateNotifyUI();
+      render();
+      return;
+    }
+    applyTheme();
+    updateNotifyUI();
     render();
   }
 
   function exportData() {
-    const text = JSON.stringify(state, null, 2);
+    const envelope = DataTransferKit.makeEnvelope('daysmatter-backup', state, DATA_SCHEMA_VERSION);
+    const text = JSON.stringify(envelope, null, 2);
     if (window.AndroidBridge && AndroidBridge.saveText) {
       AndroidBridge.saveText(`刻度备份-${toISO(TODAY)}.json`, text);
-      toast('已导出备份');
+      toast('已导出带完整性校验的备份');
       return;
     }
     const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = `刻度备份-${toISO(TODAY)}.json`;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('已导出备份');
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('已导出带完整性校验的备份');
   }
 
-  function importData(file) {
+  function mergeImportedState(imported) {
+    const merged = JSON.parse(JSON.stringify(state));
+    const existing = new Map(merged.events.map((event) => [event.id, event]));
+    let added = 0, skipped = 0, conflicts = 0;
+    let nextOrder = merged.events.reduce((max, event) => Math.max(max, Number(event.order) || 0), -1) + 1;
+    for (const source of imported.events) {
+      const event = JSON.parse(JSON.stringify(source));
+      const current = existing.get(event.id);
+      if (current && JSON.stringify(current) === JSON.stringify(event)) { skipped++; continue; }
+      if (current) {
+        conflicts++;
+        event.id = uid();
+      }
+      event.order = nextOrder++;
+      merged.events.push(event);
+      existing.set(event.id, event);
+      added++;
+    }
+    const localBooks = Array.isArray(merged.books) ? merged.books : [];
+    const incomingBooks = Array.isArray(imported.books) ? imported.books : [];
+    const names = new Set(localBooks.map((book) => book.name));
+    for (const book of incomingBooks) {
+      if (!names.has(book.name)) { localBooks.push(JSON.parse(JSON.stringify(book))); names.add(book.name); }
+    }
+    merged.books = localBooks.length ? localBooks : null;
+    // 合并模式保留本机提醒、时间与工作日偏好，避免另一台设备覆盖本机设置。
+    return { state: merged, added, skipped, conflicts };
+  }
+
+  function applyImportedState(imported, mode) {
+    const previous = state;
+    let next = imported;
+    let summary = '';
+    if (mode === 'merge') {
+      const result = mergeImportedState(imported);
+      next = result.state;
+      summary = `合并预览：新增 ${result.added} 条，重复跳过 ${result.skipped} 条，ID 冲突另存为新事件 ${result.conflicts} 条。倒数本按名称合并；本机设置保留。是否继续？`;
+    } else {
+      summary = `覆盖预览：将用备份中的 ${imported.events.length} 条事件、倒数本和设置替换本机数据。当前数据会先自动备份。是否继续？`;
+    }
+    if (!window.confirm(summary)) return false;
+    state = next;
+    if (!save()) {
+      state = previous;
+      throw new Error('保存失败，已保留当前数据');
+    }
+    render();
+    closeModal(settingsModal);
+    toast(mode === 'merge' ? '已合并数据' : '已覆盖导入数据');
+    return true;
+  }
+
+  function parseImportObject(parsed) {
+    // 新格式带校验值；旧版 daysmatter-backup 与裸 state JSON 继续兼容。
+    return normalizeState(DataTransferKit.unwrap(parsed));
+  }
+
+  function importData(file, mode) {
+    if (!file || !Number.isFinite(file.size) || file.size > 2 * 1024 * 1024) {
+      toast('备份文件为空或超过 2 MB 限制');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const d = JSON.parse(reader.result);
-        if (!d || !Array.isArray(d.events)) throw new Error('格式不正确');
-        state.events = d.events;
-        state.books = Array.isArray(d.books) ? d.books : null;
-        state.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
-        save();
-        render();
-        closeModal(settingsModal);
-        toast(`已导入 ${state.events.length} 条记录`);
+        const imported = parseImportObject(JSON.parse(reader.result));
+        applyImportedState(imported, mode);
       } catch (err) {
         toast('导入失败：' + err.message);
       }
     };
+    reader.onerror = () => toast('读取备份文件失败');
     reader.readAsText(file);
   }
 
-  /* ---------------- 通知 ---------------- */
+  async function createSyncCode() {
+    try {
+      const code = await DataTransferKit.encodeSyncCode(state);
+      $('#syncCodeText').value = code;
+      $('#syncCodeText').readOnly = true;
+      $('#syncImportOptions').hidden = true;
+      $('#syncCodeTitle').textContent = '跨设备同步码';
+      $('#btnApplySyncCode').hidden = true;
+      $('#btnCopySyncCode').hidden = false;
+      openModal(syncModal);
+      $('#syncCodeText').focus();
+      $('#syncCodeText').select();
+      toast(code.startsWith('KD2G:') ? '已生成压缩同步码' : '已生成同步码');
+    } catch (e) { toast('生成同步码失败：' + e.message); }
+  }
+
+  async function applySyncCode() {
+    try {
+      const imported = normalizeState(await DataTransferKit.decodeSyncCode($('#syncCodeText').value));
+      const mode = $('#syncImportMode').value;
+      if (applyImportedState(imported, mode)) closeModal(syncModal);
+    } catch (e) { toast('同步码导入失败：' + e.message); }
+  }
+
+  async function copySyncCode() {
+    const field = $('#syncCodeText');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(field.value);
+      } else {
+        field.focus(); field.select();
+        if (!document.execCommand('copy')) throw new Error('复制失败，请长按文本手动复制');
+      }
+      toast('同步码已复制');
+    } catch (e) {
+      field.focus(); field.select();
+      toast(e.message || '请长按文本手动复制');
+    }
+  }
+
+  /* ---------------- Android 原生提醒 ---------------- */
   const IS_APP = !!(window.AndroidBridge && window.AndroidBridge.saveText);
+
+  function reminderTimestamp(date) {
+    const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), state.settings.reminderHour, state.settings.reminderMinute, 0, 0);
+    if (toISO(date) === toISO(TODAY) && at.getTime() <= Date.now()) {
+      return Date.now() + 60 * 1000;
+    }
+    return at.getTime();
+  }
+
+  function reminderRequestCode(id, date) {
+    const value = id + '|' + toISO(date);
+    let hash = 0;
+    for (let i = 0; i < value.length; i++) hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
+    return (hash & 0x7fffffff) || 1;
+  }
+
+  function collectNativeReminders() {
+    const list = [];
+    if (!state.settings.notificationsEnabled) return list;
+    const today = startOfDay(new Date());
+    const add = (ev, due, start, suffix) => {
+      if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
+      let fire = startOfDay(start);
+      if (fire < today) fire = today;
+      list.push({
+        requestCode: reminderRequestCode(ev.id + (suffix || ''), fire),
+        at: reminderTimestamp(fire),
+        title: '刻度 · ' + ev.title,
+        body: ev.kind === 'task'
+          ? '工作事务截止日：' + fmtCN(due)
+          : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
+      });
+    };
+
+    for (const ev of activeEvents()) {
+      if (ev.kind === 'countdown') {
+        const due = fromISO(ev.date);
+        if (due >= today) add(ev, due, addDays(due, -(ev.leadDays || 0)), 'once');
+      } else if (ev.kind === 'anniversary') {
+        for (let year = today.getFullYear(); year <= today.getFullYear() + 5; year++) {
+          const due = ev.calendar === 'lunar' ? lunarOccurrence(ev, year) : solarOccurrence(ev, year);
+          if (!due || due < today) continue;
+          add(ev, due, addDays(due, -(ev.leadDays || 0)), 'y' + year);
+        }
+      } else if (ev.taskRule === 'custom') {
+        const due = lastWorkdayOnOrBefore(fromISO(ev.date));
+        if (due >= today) add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'custom');
+      } else {
+        for (let offset = 0; offset < 8; offset++) {
+          let year = today.getFullYear();
+          let quarter = quarterOf(today) + offset;
+          while (quarter > 4) { quarter -= 4; year++; }
+          const end = quarterEnd(year, quarter);
+          const due = lastWorkdayOnOrBefore(end);
+          if (due < today) continue;
+          add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'q' + year + quarter);
+        }
+      }
+    }
+    return list;
+  }
+
+  function syncNativeReminders() {
+    if (!IS_APP || !AndroidBridge.scheduleReminders) return;
+    try {
+      const result = AndroidBridge.scheduleReminders(JSON.stringify(collectNativeReminders()));
+      if (result && result.indexOf('失败') >= 0) console.warn(result);
+    } catch (e) { console.warn('原生提醒同步失败', e); }
+  }
 
   function notifySupported() {
     return !IS_APP && typeof window.Notification !== 'undefined' && location.protocol !== 'file:';
@@ -932,14 +1209,29 @@
   function updateNotifyUI() {
     const el = $('#notifyState');
     const tool = $('#toolNotifyState');
-    if (!notifySupported()) {
-      el.textContent = IS_APP ? 'App 内提醒' : (location.protocol === 'file:' ? '本地文件模式下不可用' : '浏览器不支持');
-      el.className = 'set-state ' + (IS_APP ? 'on' : 'blocked');
-      if (tool) tool.textContent = IS_APP ? '提醒中心' : '通知不可用';
-      $('#btnRequestNotify').hidden = true;
-      if (IS_APP) $('#btnTestNotify').hidden = true;
+    const enabled = state.settings.notificationsEnabled !== false;
+    if (IS_APP) {
+      const granted = AndroidBridge.hasNotificationPermission ? AndroidBridge.hasNotificationPermission() : true;
+      const exact = AndroidBridge.canScheduleExactAlarms ? AndroidBridge.canScheduleExactAlarms() : true;
+      el.textContent = !enabled ? '提醒已关闭' : !granted ? '需要通知权限' : exact ? '系统提醒已开启' : '提醒可用 · 非精确模式';
+      el.className = 'set-state ' + (!enabled ? '' : granted ? 'on' : 'blocked');
+      if (tool) tool.textContent = !enabled ? '提醒已关闭' : granted ? '系统提醒' : '开启通知';
+      $('#btnRequestNotify').hidden = granted;
+      $('#btnRequestNotify').textContent = '开启通知权限';
+      $('#btnTestNotify').hidden = !granted || !enabled;
+      $('#btnExactAlarm').hidden = exact;
       return;
     }
+    if (!notifySupported()) {
+      el.textContent = location.protocol === 'file:' ? '本地文件模式下不可用' : '浏览器不支持';
+      el.className = 'set-state blocked';
+      if (tool) tool.textContent = '通知不可用';
+      $('#btnRequestNotify').hidden = true;
+      $('#btnTestNotify').hidden = true;
+      $('#btnExactAlarm').hidden = true;
+      return;
+    }
+    $('#btnExactAlarm').hidden = true;
     const p = Notification.permission;
     el.textContent = p === 'granted' ? '已开启' : p === 'denied' ? '已被浏览器拒绝' : '未开启';
     el.className = 'set-state ' + (p === 'granted' ? 'on' : p === 'denied' ? 'blocked' : '');
@@ -948,8 +1240,14 @@
   }
 
   async function requestNotify() {
+    if (IS_APP) {
+      if (AndroidBridge.requestNotificationPermission) AndroidBridge.requestNotificationPermission();
+      setTimeout(updateNotifyUI, 500);
+      toast('请在系统弹窗中允许刻度发送通知');
+      return;
+    }
     if (!notifySupported()) {
-      toast('本地文件或当前浏览器不支持系统通知，请用右侧提醒中心查看');
+      toast('当前环境不支持系统通知，请用提醒中心查看');
       return;
     }
     try {
@@ -960,7 +1258,7 @@
   }
 
   function pushTodayNotifications(force = false) {
-    if (!notifySupported() || Notification.permission !== 'granted') return;
+    if (state.settings.notificationsEnabled === false || !notifySupported() || Notification.permission !== 'granted') return;
     const key = 'kedu-notified-' + toISO(TODAY);
     let sent = [];
     try { sent = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { sent = []; }
@@ -981,6 +1279,15 @@
   }
 
   function testNotify() {
+    if (IS_APP) {
+      if (AndroidBridge.hasNotificationPermission && !AndroidBridge.hasNotificationPermission()) {
+        toast('请先开启通知权限');
+        return;
+      }
+      if (AndroidBridge.testNotification) AndroidBridge.testNotification();
+      else toast('当前版本暂不支持测试通知');
+      return;
+    }
     if (!notifySupported() || Notification.permission !== 'granted') {
       toast('请先开启通知');
       return;
@@ -1002,6 +1309,7 @@
   /* ---------------- 视图与操作 ---------------- */
   const calcModal = $('#calcModal');
   const guideModal = $('#guideModal');
+  const syncModal = $('#syncModal');
 
   function switchView(view) {
     ui.view = view;
@@ -1018,7 +1326,7 @@
     const p = BOOK_PALETTE[books().length % BOOK_PALETTE.length];
     const emoji = BOOK_EMOJI[books().length % BOOK_EMOJI.length];
     state.books.push({ name, emoji, color: p.color, tint: p.tint });
-    save();
+    if (!save()) { render(); return; }
     render();
     toast(`已添加「${name}」`);
   }
@@ -1026,9 +1334,14 @@
   function setArchived(id, val) {
     const ev = state.events.find((e) => e.id === id);
     if (!ev) return;
+    const previousView = ui.view;
     ev.archived = val;
     if (!val && ui.view === 'archive') ui.view = 'list';
-    save();
+    if (!save()) {
+      ui.view = previousView;
+      render();
+      return;
+    }
     render();
     closeModal(editModal);
     toast(val ? '已归档，可在「归档与隐藏」里找回' : '已恢复到清单');
@@ -1110,7 +1423,7 @@
 
     // 弹窗关闭
     $$('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal($('#' + b.dataset.close))));
-    const masks = [editModal, settingsModal, calcModal, guideModal];
+    const masks = [editModal, settingsModal, calcModal, guideModal, syncModal];
     masks.forEach((mask) => {
       mask.addEventListener('mousedown', (e) => { if (e.target === mask) closeModal(mask); });
     });
@@ -1122,6 +1435,8 @@
     // 编辑表单
     $('#editForm').addEventListener('submit', submitForm);
     $('#btnDelete').addEventListener('click', () => deleteEvent($('#fId').value));
+    $('#btnMoveUp').addEventListener('click', () => moveEvent($('#fId').value, -1));
+    $('#btnMoveDown').addEventListener('click', () => moveEvent($('#fId').value, 1));
     $('#btnArchive').addEventListener('click', () => {
       const ev = state.events.find((x) => x.id === $('#fId').value);
       if (ev) setArchived(ev.id, !ev.archived);
@@ -1159,22 +1474,40 @@
     });
 
     // 设置
+    $('#setThemeMode').addEventListener('change', saveSettings);
+    $('#setNotifyEnabled').addEventListener('change', saveSettings);
+    $('#setReminderTime').addEventListener('change', saveSettings);
     $('#setQuarterLead').addEventListener('change', saveSettings);
-    $('#setUseAuto').addEventListener('change', saveSettings);
+    $('#setWorkdayMode').addEventListener('change', saveSettings);
     $('#setHolidays').addEventListener('blur', saveSettings);
     $('#setWorkdays').addEventListener('blur', saveSettings);
     $('#btnExport').addEventListener('click', exportData);
-    $('#btnImport').addEventListener('click', () => $('#importFile').click());
+    $('#btnImportMerge').addEventListener('click', () => { $('#importFile').dataset.mode = 'merge'; $('#importFile').click(); });
+    $('#btnImportReplace').addEventListener('click', () => { $('#importFile').dataset.mode = 'replace'; $('#importFile').click(); });
     $('#importFile').addEventListener('change', (e) => {
-      if (e.target.files && e.target.files[0]) importData(e.target.files[0]);
+      if (e.target.files && e.target.files[0]) importData(e.target.files[0], e.target.dataset.mode || 'replace');
       e.target.value = '';
     });
+    $('#btnCreateSyncCode').addEventListener('click', createSyncCode);
+    $('#btnImportSyncCode').addEventListener('click', () => {
+      $('#syncCodeTitle').textContent = '导入跨设备同步码';
+      $('#syncCodeText').value = ''; $('#syncCodeText').readOnly = false;
+      $('#syncImportOptions').hidden = false;
+      $('#btnApplySyncCode').hidden = false; $('#btnCopySyncCode').hidden = true;
+      openModal(syncModal);
+    });
+    $('#btnApplySyncCode').addEventListener('click', applySyncCode);
+    $('#btnCopySyncCode').addEventListener('click', copySyncCode);
     $('#btnReset').addEventListener('click', () => {
       if (!confirm('清空所有倒数日与设置？此操作不可撤销。')) return;
       state = { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
-      save(); render(); closeModal(settingsModal); toast('已清空');
+      if (!save()) { render(); return; }
+      render(); closeModal(settingsModal); toast('已清空');
     });
     $('#btnRequestNotify').addEventListener('click', requestNotify);
+    $('#btnExactAlarm').addEventListener('click', () => {
+      if (IS_APP && AndroidBridge.requestExactAlarmAccess) AndroidBridge.requestExactAlarmAccess();
+    });
     $('#btnTestNotify').addEventListener('click', testNotify);
 
     // 跨天刷新
@@ -1185,6 +1518,9 @@
   }
 
   /* ---------------- Android 返回键 ---------------- */
+  window.updateNotifyUI = updateNotifyUI;
+  window.syncNativeReminders = syncNativeReminders;
+
   window.__androidBack = function () {
     if (!editModal.hidden) { closeModal(editModal); return true; }
     if (!settingsModal.hidden) { closeModal(settingsModal); return true; }
@@ -1195,10 +1531,12 @@
   };
 
   /* ---------------- 启动 ---------------- */
+  applyTheme();
   initFormOptions();
   bind();
   render();
   updateNotifyUI();
+  syncNativeReminders();
   pushTodayNotifications();
 
   // 首次使用提示

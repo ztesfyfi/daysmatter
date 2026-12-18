@@ -82,18 +82,28 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return serve(request.getUrl());
+                Uri uri = request.getUrl();
+                // 只允许加载 APK 内置的可信资源，阻止远程页面/脚本接触原生 JS Bridge。
+                if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())
+                        || !HOST.equals(uri.getHost())) {
+                    return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden",
+                            plainHeaders(), new ByteArrayInputStream("Blocked".getBytes(Charset.forName("UTF-8"))));
+                }
+                return serve(uri);
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (uri == null) return false;
-                if (HOST.equals(uri.getHost())) return false;
-                // 外部链接（如页脚 GitHub 地址）交给系统浏览器
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (Exception ignored) {
+                if (uri == null) return true;
+                if ("https".equalsIgnoreCase(uri.getScheme()) && HOST.equals(uri.getHost())) return false;
+                // 外部网页只交给系统浏览器打开，不在带有原生 Bridge 的 WebView 内加载。
+                String scheme = uri.getScheme();
+                if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) {
+                    }
                 }
                 return true;
             }
@@ -202,6 +212,7 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
+        ReminderScheduler.ensureChannel(this);
         setContentView(web);
         if (state != null) {
             web.restoreState(state);
@@ -286,6 +297,64 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public String scheduleReminders(String json) {
+            try {
+                ReminderScheduler.ensureChannel(MainActivity.this);
+                ReminderScheduler.replace(MainActivity.this, json);
+                return "已安排原生提醒";
+            } catch (Exception e) {
+                return "提醒安排失败：" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public boolean hasNotificationPermission() {
+            return Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 301);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void testNotification() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        Toast.makeText(MainActivity.this, "请先开启通知权限", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    ReminderReceiver.showNotification(MainActivity.this, "刻度 · 测试通知",
+                            "通知功能正常，系统提醒通道已准备就绪。", 90001);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean canScheduleExactAlarms() {
+            return ReminderScheduler.canScheduleExact(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void requestExactAlarmAccess() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (!ReminderScheduler.canScheduleExact(MainActivity.this)) {
+                        try { ReminderScheduler.openExactAlarmSettings(MainActivity.this); }
+                        catch (Exception e) { Toast.makeText(MainActivity.this, "无法打开精确闹钟设置", Toast.LENGTH_LONG).show(); }
+                    }
+                }
+            });
+        }
     }
 
     private String doSave(String name, String content) {
@@ -357,6 +426,28 @@ public class MainActivity extends Activity {
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) {
+            web.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (web != null) web.evaluateJavascript(
+                            "try{if(window.updateNotifyUI)updateNotifyUI();if(window.syncNativeReminders)syncNativeReminders()}catch(e){}",
+                            null);
+                }
+            }, 350);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 301 && web != null) {
+            web.evaluateJavascript("try{if(window.updateNotifyUI)updateNotifyUI();if(window.syncNativeReminders)syncNativeReminders()}catch(e){}", null);
+        }
     }
 
     @Override

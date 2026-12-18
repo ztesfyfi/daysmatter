@@ -1,0 +1,138 @@
+package com.ztesfyfi.daysmatter;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.provider.Settings;
+import android.net.Uri;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class ReminderScheduler {
+    public static final String CHANNEL_ID = "countdown_reminders";
+    private static final String PREFS = "countdown_reminder_store";
+    private static final String KEY = "alarms";
+    private ReminderScheduler() {}
+
+    public static void ensureChannel(Context context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && nm.getNotificationChannel(CHANNEL_ID) == null) {
+                NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "倒数日提醒", NotificationManager.IMPORTANCE_DEFAULT);
+                channel.setDescription("重要日期和纪念日提醒");
+                nm.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    public static boolean canScheduleExact(Context context) {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
+    public static void openExactAlarmSettings(Context context) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + context.getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        }
+    }
+
+    public static synchronized void replace(Context context, String json) throws Exception {
+        JSONArray next = new JSONArray(json);
+        JSONArray previous = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"));
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) throw new IllegalStateException("AlarmManager 不可用");
+
+        // Validate the incoming plan before touching currently scheduled alarms.
+        java.util.HashSet<Integer> nextCodes = new java.util.HashSet<>();
+        for (int i = 0; i < next.length(); i++) {
+            JSONObject item = next.getJSONObject(i);
+            int code = item.getInt("requestCode");
+            if (!nextCodes.add(code)) throw new IllegalArgumentException("提醒 requestCode 重复：" + code);
+            item.getLong("at");
+        }
+
+        JSONArray accepted = new JSONArray();
+        try {
+            // Schedule the replacement first. Existing alarms remain active if a new plan fails.
+            for (int i = 0; i < next.length(); i++) {
+                JSONObject item = next.getJSONObject(i);
+                if (scheduleItem(context, am, item)) accepted.put(item);
+            }
+        } catch (Exception failure) {
+            // PendingIntent identity is stable by requestCode; restore old extras/times too,
+            // because an overlapping requestCode may already have been updated.
+            java.util.HashSet<Integer> oldCodes = new java.util.HashSet<>();
+            for (int i = 0; i < previous.length(); i++) {
+                JSONObject old = previous.optJSONObject(i);
+                if (old == null) continue;
+                int code = old.optInt("requestCode");
+                oldCodes.add(code);
+                try { scheduleItem(context, am, old); } catch (Exception ignored) { }
+            }
+            for (Integer code : nextCodes) if (!oldCodes.contains(code)) cancel(context, am, code);
+            throw failure;
+        }
+
+        // Only after every replacement has been scheduled do we remove obsolete or expired alarms.
+        java.util.HashSet<Integer> acceptedCodes = new java.util.HashSet<>();
+        for (int i = 0; i < accepted.length(); i++) acceptedCodes.add(accepted.getJSONObject(i).getInt("requestCode"));
+        for (int i = 0; i < previous.length(); i++) {
+            JSONObject old = previous.optJSONObject(i);
+            if (old != null && !acceptedCodes.contains(old.optInt("requestCode"))) {
+                cancel(context, am, old.optInt("requestCode"));
+            }
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, accepted.toString()).apply();
+    }
+
+    private static boolean scheduleItem(Context context, AlarmManager am, JSONObject item) throws Exception {
+        long at = item.getLong("at");
+        if (at <= System.currentTimeMillis()) return false;
+        int code = item.getInt("requestCode");
+        Intent intent = new Intent(context, ReminderReceiver.class);
+        intent.setAction(context.getPackageName() + ".REMINDER." + code);
+        intent.putExtra("title", item.optString("title", "重要日期"));
+        intent.putExtra("body", item.optString("body", "今天有一件值得记住的事"));
+        intent.putExtra("notificationId", code);
+        PendingIntent pi = PendingIntent.getBroadcast(context, code, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        if (Build.VERSION.SDK_INT >= 23) {
+            if (canScheduleExact(context)) {
+                try {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                } catch (SecurityException revoked) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                }
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            }
+        } else {
+            am.setExact(AlarmManager.RTC_WAKEUP, at, pi);
+        }
+        return true;
+    }
+
+    private static void cancel(Context context, AlarmManager am, int code) {
+        Intent intent = new Intent(context, ReminderReceiver.class);
+        intent.setAction(context.getPackageName() + ".REMINDER." + code);
+        PendingIntent pi = PendingIntent.getBroadcast(context, code, intent,
+                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (pi != null) { am.cancel(pi); pi.cancel(); }
+    }
+
+    public static void restore(Context context) {
+        try {
+            String saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]");
+            replace(context, saved == null ? "[]" : saved);
+        } catch (Exception ignored) { }
+    }
+}

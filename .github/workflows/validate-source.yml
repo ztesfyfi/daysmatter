@@ -1,0 +1,67 @@
+name: validate-source
+
+on:
+  push:
+    branches: [develop/android-2.0]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-check:
+    name: 源码基础检查
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: JavaScript 语法检查
+        run: |
+          node --check app.js
+          node --check lunar.js
+          node --check lunar-data.js
+          node --check workday-data.js
+          node --check data-transfer.js
+          node --check security-utils.js
+          node tests/security-utils.test.js
+          node --check storage-utils.js
+          node --check state-utils.js
+          node tests/storage-utils.test.js
+          node tests/state-utils.test.js
+          node tests/reminder-scheduler.test.js
+          node tests/data-transfer.test.js
+          node tests/workday-data.test.js
+          node tests/lunar-roundtrip.test.js
+
+      - name: Android Manifest XML 检查
+        run: python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.xml'); print('AndroidManifest.xml OK')"
+
+      - name: 准备 Android SDK
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-34" "build-tools;35.0.0"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: 编译 Android Java 源码（不签名、不生成 APK）
+        run: |
+          SDK="$ANDROID_SDK_ROOT"
+          BT="$SDK/build-tools/35.0.0"
+          PLATFORM="$SDK/platforms/android-34/android.jar"
+          mkdir -p /tmp/kedu-gen /tmp/kedu-classes
+          "$BT/aapt2" compile --dir android/res -o /tmp/kedu-res.zip
+          "$BT/aapt2" link -o /tmp/kedu-base.apk -I "$PLATFORM" \
+            --manifest android/AndroidManifest.xml --java /tmp/kedu-gen \
+            --auto-add-overlay /tmp/kedu-res.zip
+          find android/src /tmp/kedu-gen -name '*.java' > /tmp/kedu-sources.txt
+          javac -encoding UTF-8 --release 8 -Xlint:-options \
+            -classpath "$PLATFORM" -d /tmp/kedu-classes @/tmp/kedu-sources.txt
