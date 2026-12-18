@@ -781,3 +781,7 @@ section[hidden] { display: none !important; }
 .book-card.add > span { z-index: 3; }
 .row-block { gap: 4px; padding: 0 6px; }
 .row-block .unit { font-size: 10.5px; letter-spacing: .01em; opacity: .92; }
+
+/* 事件置顶与顺序控制 */
+#eventOrderControls { margin: -4px 0 12px; }
+#eventOrderControls .label { color: var(--muted, #777); font-size: 13px; }
