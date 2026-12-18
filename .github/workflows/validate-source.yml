@@ -28,6 +28,8 @@ jobs:
           node --check app.js
           node --check lunar.js
           node --check lunar-data.js
+          node --check workday-data.js
+          node tests/workday-data.test.js
 
       - name: Android Manifest XML 检查
         run: python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.xml'); print('AndroidManifest.xml OK')"
