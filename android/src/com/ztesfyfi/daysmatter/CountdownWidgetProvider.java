@@ -15,11 +15,14 @@ import org.json.JSONObject;
 import java.util.Calendar;
 import java.util.TimeZone;
 
-/** Home-screen widget showing the next three upcoming countdowns. */
+/** Shared implementation for the legacy widget and the three fixed-size variants. */
 public class CountdownWidgetProvider extends AppWidgetProvider {
     private static final String PREFS = "countdown_widget";
     private static final String DATA = "upcoming_json";
     private static final int MAX_ITEMS = 20;
+
+    protected int layoutResource() { return R.layout.widget_countdown; }
+    protected int visibleItems() { return 3; }
 
     public static void updateAll(Context context, String json) {
         if (json == null || json.length() > 20000) return;
@@ -30,44 +33,57 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putString(DATA, parsed.toString()).apply();
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            int[] ids = manager.getAppWidgetIds(
-                    new ComponentName(context, CountdownWidgetProvider.class));
-            for (int id : ids) updateOne(context, manager, id, parsed);
+            refreshProvider(context, manager, new CountdownWidgetProvider());
+            refreshProvider(context, manager, new CountdownWidget2x2Provider());
+            refreshProvider(context, manager, new CountdownWidget2x4Provider());
+            refreshProvider(context, manager, new CountdownWidget2x5Provider());
         } catch (Exception ignored) {
             // Invalid widget data must not affect app data or existing widget content.
         }
     }
 
-    @Override
-    public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
+    private static void refreshProvider(Context context, AppWidgetManager manager,
+                                        CountdownWidgetProvider provider) {
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider.getClass()));
+        for (int id : ids) updateOne(context, manager, id, readData(context),
+                provider.layoutResource(), provider.visibleItems());
+    }
+
+    private static JSONObject readData(Context context) {
         String json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(DATA, null);
-        JSONObject data;
         try {
-            data = json == null ? new JSONObject() : new JSONObject(json);
+            return json == null ? new JSONObject() : new JSONObject(json);
         } catch (Exception e) {
-            data = new JSONObject();
+            return new JSONObject();
         }
-        for (int id : appWidgetIds) updateOne(context, manager, id, data);
+    }
+
+    @Override
+    public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
+        JSONObject data = readData(context);
+        for (int id : appWidgetIds) {
+            updateOne(context, manager, id, data, layoutResource(), visibleItems());
+        }
     }
 
     private static void updateOne(Context context, AppWidgetManager manager, int id,
-                                  JSONObject data) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_countdown);
-        JSONArray upcoming = getUpcomingItems(data.optJSONArray("items"));
+                                  JSONObject data, int layout, int visibleItems) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), layout);
+        JSONArray upcoming = getUpcomingItems(data.optJSONArray("items"), visibleItems);
         JSONObject first = upcoming.length() > 0 ? upcoming.optJSONObject(0) : null;
         if (first == null) {
             views.setTextViewText(R.id.widget_title, "刻度 · 倒数日");
             views.setTextViewText(R.id.widget_count, "添加一个重要日子");
             views.setTextViewText(R.id.widget_date, "打开应用，记录值得期待的日子");
-            views.setTextViewText(R.id.widget_second, "");
-            views.setTextViewText(R.id.widget_third, "");
+            setIfPresent(views, R.id.widget_second, "");
+            setIfPresent(views, R.id.widget_third, "");
         } else {
             views.setTextViewText(R.id.widget_title, safe(first.optString("title", "重要日子"), 40));
             views.setTextViewText(R.id.widget_count, countText(first));
             views.setTextViewText(R.id.widget_date, safe(first.optString("date", ""), 48));
-            views.setTextViewText(R.id.widget_second, formatItem(upcoming, 1));
-            views.setTextViewText(R.id.widget_third, formatItem(upcoming, 2));
+            setIfPresent(views, R.id.widget_second, formatItem(upcoming, 1));
+            setIfPresent(views, R.id.widget_third, formatItem(upcoming, 2));
         }
 
         Intent launch = new Intent(context, MainActivity.class);
@@ -78,11 +94,15 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         manager.updateAppWidget(id, views);
     }
 
+    private static void setIfPresent(RemoteViews views, int viewId, String value) {
+        try { views.setTextViewText(viewId, value); } catch (Exception ignored) { }
+    }
+
     /** Recalculate calendar-day countdowns on launcher refresh without opening the app. */
-    private static JSONArray getUpcomingItems(JSONArray source) {
+    private static JSONArray getUpcomingItems(JSONArray source, int limit) {
         JSONArray result = new JSONArray();
         if (source == null) return result;
-        for (int i = 0; i < source.length() && result.length() < 3; i++) {
+        for (int i = 0; i < source.length() && result.length() < limit; i++) {
             JSONObject original = source.optJSONObject(i);
             if (original == null) continue;
             JSONObject item;
