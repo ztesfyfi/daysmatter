@@ -25,6 +25,10 @@
     if (expectedFormat && value.format !== expectedFormat) throw new Error('文件类型不匹配');
     if (!Number.isInteger(value.schemaVersion) || value.schemaVersion < 1) throw new Error('备份版本号无效');
     if (value.schemaVersion > 2) throw new Error('备份来自更新版本，请先升级刻度 APP');
+    // 兼容早期 v1 导出：数据字段曾直接铺在 envelope 根节点。
+    if (!value.data && value.schemaVersion === 1 && Array.isArray(value.events)) {
+      return { events: value.events, settings: value.settings, books: value.books };
+    }
     if (!value.data || typeof value.data !== 'object') throw new Error('备份缺少数据主体');
     if (value.checksum && checksum(JSON.stringify(value.data)) !== value.checksum) {
       throw new Error('完整性校验失败，数据可能已损坏或被修改');
@@ -32,31 +36,32 @@
     if (value.schemaVersion >= 2 && !value.checksum) throw new Error('备份缺少完整性校验值');
     return value.data;
   };
-  const toBase64 = (text) => {
-    const bytes = new TextEncoder().encode(text);
+  const bytesToBase64 = (bytes) => {
     let binary = '';
     for (let i = 0; i < bytes.length; i += 0x8000) {
       binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     }
     return btoa(binary);
   };
-  const fromBase64 = (value) => {
+  const textToBase64 = (text) => bytesToBase64(new TextEncoder().encode(text));
+  const base64ToBytes = (value) => {
     const binary = atob(value);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
+    return bytes;
   };
-  const transform = async (text, Constructor, mode) => {
-    const stream = new Blob([text]).stream().pipeThrough(new Constructor('gzip'));
-    return await new Response(stream).text();
+  const base64ToText = (value) => new TextDecoder().decode(base64ToBytes(value));
+  const transformBytes = async (input, Constructor) => {
+    const stream = new Blob([input]).stream().pipeThrough(new Constructor('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
   };
   const encodeSyncCode = async (data) => {
     const envelope = makeEnvelope('daysmatter-sync', data, 2);
     const text = JSON.stringify(envelope);
     if (typeof CompressionStream !== 'undefined') {
       try {
-        const compressed = await transform(text, CompressionStream, 'compress');
-        return 'KD2G:' + toBase64(compressed);
+        const compressed = await transformBytes(text, CompressionStream);
+        return 'KD2G:' + bytesToBase64(compressed);
       } catch (e) { /* older WebView: fall back to plain Base64 */ }
     }
     return 'KD2:' + toBase64(text);
@@ -65,12 +70,12 @@
     const value = String(code || '').trim();
     if (value.startsWith('KD2G:')) {
       if (typeof DecompressionStream === 'undefined') throw new Error('当前设备不支持解压此同步码，请在较新设备生成普通同步码或使用 JSON 备份');
-      const bytesText = fromBase64(value.slice(5));
-      const stream = new Blob([bytesText]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const compressedBytes = base64ToBytes(value.slice(5));
+      const stream = new Blob([compressedBytes]).stream().pipeThrough(new DecompressionStream('gzip'));
       const text = await new Response(stream).text();
       return unwrap(JSON.parse(text), 'daysmatter-sync');
     }
-    if (value.startsWith('KD2:')) return unwrap(JSON.parse(fromBase64(value.slice(4))), 'daysmatter-sync');
+    if (value.startsWith('KD2:')) return unwrap(JSON.parse(base64ToText(value.slice(4))), 'daysmatter-sync');
     throw new Error('同步码格式不正确，应以 KD2: 或 KD2G: 开头');
   };
   window.DataTransferKit = { checksum, makeEnvelope, unwrap, encodeSyncCode, decodeSyncCode };
