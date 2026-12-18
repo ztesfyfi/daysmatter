@@ -1382,6 +1382,7 @@
   /* ---------------- 视图与操作 ---------------- */
   const calcModal = $('#calcModal');
   const guideModal = $('#guideModal');
+  const syncModal = $('#syncModal');
 
   function switchView(view) {
     ui.view = view;
