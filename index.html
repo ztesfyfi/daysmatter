@@ -225,7 +225,9 @@
     <div class="modal-body">
       <section class="set-block">
         <h3>提醒通知</h3>
-        <p class="set-desc">Android 由系统闹钟在每天上午 9:00 触发提醒；APP 退出后仍可提醒。手机重启后自动恢复。部分系统需要允许通知和精确闹钟。</p>
+        <p class="set-desc">由 Android 系统闹钟触发，APP 退出后仍可提醒。手机重启后自动恢复；实际送达受系统权限与省电策略影响。</p>
+        <label class="checkline"><input type="checkbox" id="setNotifyEnabled" checked> 开启系统提醒</label>
+        <div class="set-row"><label for="setReminderTime">每日提醒时间</label><span class="spacer"></span><input type="time" id="setReminderTime" value="09:00" class="mini-select" aria-label="每日提醒时间"></div>
         <div class="set-row">
           <span class="set-state" id="notifyState">未开启</span>
           <span class="spacer"></span>
