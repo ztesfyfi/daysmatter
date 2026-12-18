@@ -6,6 +6,8 @@ const context = {
   window: {},
   TextEncoder,
   TextDecoder,
+  Uint8Array,
+  ArrayBuffer,
   Blob,
   Response,
   CompressionStream: globalThis.CompressionStream,
@@ -22,6 +24,8 @@ const corrupted = JSON.parse(JSON.stringify(envelope));
 corrupted.data.events[0].title = '被篡改';
 assert.throws(() => kit.unwrap(corrupted), /完整性校验失败/);
 assert.throws(() => kit.unwrap({ ...envelope, schemaVersion: 3 }), /更新版本/);
+const legacy = { format: 'daysmatter-backup', schemaVersion: 1, events: state.events, settings: state.settings, books: null };
+assert.deepEqual(JSON.parse(JSON.stringify(kit.unwrap(legacy))), state);
 (async () => {
   const code = await kit.encodeSyncCode(state);
   assert.ok(code.startsWith('KD2:') || code.startsWith('KD2G:'));
