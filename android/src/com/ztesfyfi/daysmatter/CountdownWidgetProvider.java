@@ -76,14 +76,14 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(R.id.widget_title, "刻度 · 倒数日");
             views.setTextViewText(R.id.widget_count, "添加一个重要日子");
             views.setTextViewText(R.id.widget_date, "打开应用，记录值得期待的日子");
-            setIfPresent(views, R.id.widget_second, "");
-            setIfPresent(views, R.id.widget_third, "");
+            if (visibleItems >= 2) views.setTextViewText(R.id.widget_second, "");
+            if (visibleItems >= 3) views.setTextViewText(R.id.widget_third, "");
         } else {
             views.setTextViewText(R.id.widget_title, safe(first.optString("title", "重要日子"), 40));
             views.setTextViewText(R.id.widget_count, countText(first));
             views.setTextViewText(R.id.widget_date, safe(first.optString("date", ""), 48));
-            setIfPresent(views, R.id.widget_second, formatItem(upcoming, 1));
-            setIfPresent(views, R.id.widget_third, formatItem(upcoming, 2));
+            if (visibleItems >= 2) views.setTextViewText(R.id.widget_second, formatItem(upcoming, 1));
+            if (visibleItems >= 3) views.setTextViewText(R.id.widget_third, formatItem(upcoming, 2));
         }
 
         Intent launch = new Intent(context, MainActivity.class);
@@ -92,10 +92,6 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         views.setOnClickPendingIntent(R.id.widget_root, pending);
         manager.updateAppWidget(id, views);
-    }
-
-    private static void setIfPresent(RemoteViews views, int viewId, String value) {
-        try { views.setTextViewText(viewId, value); } catch (Exception ignored) { }
     }
 
     /** Recalculate calendar-day countdowns on launcher refresh without opening the app. */
