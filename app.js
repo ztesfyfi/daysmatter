@@ -63,6 +63,8 @@
 
   /* ---------------- 存储 ---------------- */
   let state = load();
+  // Keep the last successfully persisted snapshot so failed writes roll back in-memory edits too.
+  let lastSavedState = JSON.stringify(state);
   let ui = { view: 'list', book: 'all', sort: 'soon' };
 
   const BACKUP_KEY = STORE_KEY + '-backup';
@@ -197,18 +199,22 @@
 
   function save() {
     try {
-      const result = KeduStorage.persist(window.localStorage, STORE_KEY, BACKUP_KEY, state);
+      const next = JSON.stringify(state);
+      const result = KeduStorage.persist(window.localStorage, STORE_KEY, BACKUP_KEY, next);
       if (!result.ok) {
-        toast('无法写入本机存储，数据不会被保存；请检查设备空间或存储权限');
+        state = JSON.parse(lastSavedState);
+        toast('无法写入本机存储，已撤销本次修改；请检查设备空间或存储权限');
         return false;
       }
+      lastSavedState = next;
       if (!result.backupUpdated && result.error) {
         toast('数据已保存，但旧数据备份未能更新；建议立即导出 JSON 备份');
       }
       syncNativeReminders();
       return true;
     } catch (e) {
-      toast('本机存储不可用，数据不会被保存；请导出或恢复备份');
+      state = JSON.parse(lastSavedState);
+      toast('本机存储不可用，已撤销本次修改；请导出或恢复备份');
       return false;
     }
   }
