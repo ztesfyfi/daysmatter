@@ -274,16 +274,49 @@
         <h3>数据</h3>
         <div class="set-row">
           <button class="btn btn-ghost btn-sm" id="btnExport">导出备份</button>
-          <button class="btn btn-ghost btn-sm" id="btnImport">导入备份</button>
+          <button class="btn btn-ghost btn-sm" id="btnImportMerge">合并导入</button>
+          <button class="btn btn-ghost btn-sm" id="btnImportReplace">覆盖导入</button>
+        </div>
+        <div class="set-row">
+          <button class="btn btn-primary btn-sm" id="btnCreateSyncCode">生成同步码</button>
+          <button class="btn btn-ghost btn-sm" id="btnImportSyncCode">导入同步码</button>
           <span class="spacer"></span>
           <button class="btn btn-danger-ghost btn-sm" id="btnReset">清空</button>
         </div>
         <p class="set-desc" id="dataRangeNote">—</p>
+        <p class="set-desc">备份包含完整性校验。合并导入保留本机设置；同步码仅用于两台设备间手动复制，不经过服务器、不上传数据。</p>
       </section>
 
       <div class="modal-foot">
         <span class="spacer"></span>
         <button type="button" class="btn btn-primary" data-close="settingsModal">完成</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 离线同步码 ========== -->
+<div class="modal-mask" id="syncModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="syncCodeTitle">
+    <div class="modal-head">
+      <h2 id="syncCodeTitle">跨设备同步码</h2>
+      <button class="icon-btn" data-close="syncModal" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="set-desc">同步码只包含本机数据。请通过你信任的方式复制到另一台设备；不要公开分享。</p>
+      <div class="field"><label for="syncCodeText">同步码</label><textarea id="syncCodeText" rows="7" spellcheck="false" placeholder="粘贴以 KD2: 或 KD2G: 开头的同步码"></textarea></div>
+      <div class="field" id="syncImportOptions">
+        <label for="syncImportMode">导入方式</label>
+        <select id="syncImportMode" class="mini-select">
+          <option value="merge">合并到本机（推荐）</option>
+          <option value="replace">覆盖本机数据</option>
+        </select>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="syncModal">关闭</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" id="btnCopySyncCode">复制同步码</button>
+        <button type="button" class="btn btn-primary" id="btnApplySyncCode" hidden>校验并导入</button>
       </div>
     </div>
   </div>
@@ -338,6 +371,7 @@
 <script src="lunar-data.js"></script>
 <script src="lunar.js"></script>
 <script src="workday-data.js"></script>
+<script src="data-transfer.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
