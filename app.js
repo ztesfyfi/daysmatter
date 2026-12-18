@@ -26,7 +26,8 @@
     workdayMode: 'china',
     useAutoHolidays: true,
     extraHolidays: [],
-    extraWorkdays: []
+    extraWorkdays: [],
+    themeMode: 'system'
   };
   // 对外公布的农历支持范围（1979 年为年初衔接数据，不对外提供选择）
   const LUNAR_MIN = LunarCN.START + 1;
@@ -923,8 +924,25 @@
   }
 
   /* ---------------- 设置 ---------------- */
+  function applyTheme() {
+    const mode = ['system', 'light', 'dark'].includes(state.settings.themeMode) ? state.settings.themeMode : 'system';
+    const dark = mode === 'dark' || (mode === 'system' &&
+      !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const meta = document.getElementById('themeColorMeta');
+    if (meta) meta.setAttribute('content', dark ? '#151922' : '#2E7CF6');
+  }
+
+  if (window.matchMedia) {
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystemThemeChange = () => { if (state.settings.themeMode === 'system') applyTheme(); };
+    if (systemTheme.addEventListener) systemTheme.addEventListener('change', onSystemThemeChange);
+    else if (systemTheme.addListener) systemTheme.addListener(onSystemThemeChange);
+  }
+
   function openSettings() {
     const s = state.settings;
+    $('#setThemeMode').value = ['system', 'light', 'dark'].includes(s.themeMode) ? s.themeMode : 'system';
     $('#setNotifyEnabled').checked = s.notificationsEnabled !== false;
     $('#setReminderTime').value = `${pad(s.reminderHour == null ? 9 : s.reminderHour)}:${pad(s.reminderMinute == null ? 0 : s.reminderMinute)}`;
     $('#setQuarterLead').value = String(s.quarterLeadWorkdays);
@@ -957,6 +975,7 @@
       toast('同一天不能同时设为休息日和补班日：' + overlap.slice(0, 2).join('、'));
       return;
     }
+    state.settings.themeMode = ['system', 'light', 'dark'].includes($('#setThemeMode').value) ? $('#setThemeMode').value : 'system';
     state.settings.notificationsEnabled = $('#setNotifyEnabled').checked;
     const reminderTime = $('#setReminderTime').value || '09:00';
     const [reminderHour, reminderMinute] = reminderTime.split(':').map(Number);
@@ -973,6 +992,7 @@
       render();
       return;
     }
+    applyTheme();
     updateNotifyUI();
     render();
   }
@@ -1454,6 +1474,7 @@
     });
 
     // 设置
+    $('#setThemeMode').addEventListener('change', saveSettings);
     $('#setNotifyEnabled').addEventListener('change', saveSettings);
     $('#setReminderTime').addEventListener('change', saveSettings);
     $('#setQuarterLead').addEventListener('change', saveSettings);
@@ -1510,6 +1531,7 @@
   };
 
   /* ---------------- 启动 ---------------- */
+  applyTheme();
   initFormOptions();
   bind();
   render();
