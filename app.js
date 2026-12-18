@@ -442,6 +442,26 @@
     renderBooksView();
     renderRemindersView();
     renderArchiveView();
+    syncHomeWidget();
+  }
+
+  // Keep the Android launcher widget in sync with the same sorted models as the home screen.
+  function syncHomeWidget() {
+    try {
+      if (!window.AndroidBridge || !window.AndroidBridge.updateWidget) return;
+      const models = sortModels(activeEvents().map((ev) => buildModel(ev, TODAY)), 'soon')
+        .filter((m) => m.dueDate && (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0))
+        .slice(0, 3)
+        .map((m) => ({
+          title: m.title,
+          count: m.kind === 'task' ? Math.max(0, m.workdaysLeft) : m.days,
+          unit: m.kind === 'task' ? '工作日' : '天',
+          date: m.dateText
+        }));
+      window.AndroidBridge.updateWidget(JSON.stringify({ items: models }));
+    } catch (e) {
+      // A widget update must never interrupt normal app rendering.
+    }
   }
 
   function renderAppbar() {
