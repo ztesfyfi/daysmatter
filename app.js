@@ -20,6 +20,9 @@
   };
   const DEFAULT_SETTINGS = {
     quarterLeadWorkdays: 3,
+    notificationsEnabled: true,
+    reminderHour: 9,
+    reminderMinute: 0,
     useAutoHolidays: true,
     extraHolidays: [],
     extraWorkdays: []
@@ -133,6 +136,13 @@
       throw new Error('季度提醒提前工作日数无效');
     }
     settings.quarterLeadWorkdays = Number(settings.quarterLeadWorkdays);
+    if (typeof settings.notificationsEnabled !== 'boolean') throw new Error('提醒开关设置格式不正确');
+    if (!Number.isInteger(Number(settings.reminderHour)) || Number(settings.reminderHour) < 0 || Number(settings.reminderHour) > 23 ||
+        !Number.isInteger(Number(settings.reminderMinute)) || Number(settings.reminderMinute) < 0 || Number(settings.reminderMinute) > 59) {
+      throw new Error('提醒时间格式不正确');
+    }
+    settings.reminderHour = Number(settings.reminderHour);
+    settings.reminderMinute = Number(settings.reminderMinute);
     if (typeof settings.useAutoHolidays !== 'boolean') {
       throw new Error('自动节假日设置格式不正确');
     }
@@ -962,6 +972,8 @@
   /* ---------------- 设置 ---------------- */
   function openSettings() {
     const s = state.settings;
+    $('#setNotifyEnabled').checked = s.notificationsEnabled !== false;
+    $('#setReminderTime').value = `${pad(s.reminderHour == null ? 9 : s.reminderHour)}:${pad(s.reminderMinute == null ? 0 : s.reminderMinute)}`;
     $('#setQuarterLead').value = String(s.quarterLeadWorkdays);
     $('#setUseAuto').checked = !!s.useAutoHolidays;
     $('#setHolidays').value = s.extraHolidays.join(', ');
@@ -977,12 +989,18 @@
   }
 
   function saveSettings() {
+    state.settings.notificationsEnabled = $('#setNotifyEnabled').checked;
+    const reminderTime = $('#setReminderTime').value || '09:00';
+    const [reminderHour, reminderMinute] = reminderTime.split(':').map(Number);
+    state.settings.reminderHour = Number.isInteger(reminderHour) && reminderHour >= 0 && reminderHour <= 23 ? reminderHour : 9;
+    state.settings.reminderMinute = Number.isInteger(reminderMinute) && reminderMinute >= 0 && reminderMinute <= 59 ? reminderMinute : 0;
     state.settings.quarterLeadWorkdays = Number($('#setQuarterLead').value);
     state.settings.useAutoHolidays = $('#setUseAuto').checked;
     state.settings.extraHolidays = parseDateList($('#setHolidays').value);
     state.settings.extraWorkdays = parseDateList($('#setWorkdays').value);
     holidayCache.clear();
     save();
+    updateNotifyUI();
     render();
   }
 
@@ -1040,7 +1058,7 @@
   const IS_APP = !!(window.AndroidBridge && window.AndroidBridge.saveText);
 
   function reminderTimestamp(date) {
-    const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9, 0, 0, 0);
+    const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), state.settings.reminderHour, state.settings.reminderMinute, 0, 0);
     if (toISO(date) === toISO(TODAY) && at.getTime() <= Date.now()) {
       return Date.now() + 60 * 1000;
     }
@@ -1056,6 +1074,7 @@
 
   function collectNativeReminders() {
     const list = [];
+    if (!state.settings.notificationsEnabled) return list;
     const today = startOfDay(new Date());
     const add = (ev, due, start, suffix) => {
       if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
@@ -1118,15 +1137,16 @@
   function updateNotifyUI() {
     const el = $('#notifyState');
     const tool = $('#toolNotifyState');
+    const enabled = state.settings.notificationsEnabled !== false;
     if (IS_APP) {
       const granted = AndroidBridge.hasNotificationPermission ? AndroidBridge.hasNotificationPermission() : true;
       const exact = AndroidBridge.canScheduleExactAlarms ? AndroidBridge.canScheduleExactAlarms() : true;
-      el.textContent = !granted ? '需要通知权限' : exact ? '原生提醒已启用' : '提醒可用 · 非精确模式';
-      el.className = 'set-state ' + (granted ? 'on' : 'blocked');
-      if (tool) tool.textContent = granted ? '系统提醒' : '开启通知';
+      el.textContent = !enabled ? '提醒已关闭' : !granted ? '需要通知权限' : exact ? '系统提醒已开启' : '提醒可用 · 非精确模式';
+      el.className = 'set-state ' + (!enabled ? '' : granted ? 'on' : 'blocked');
+      if (tool) tool.textContent = !enabled ? '提醒已关闭' : granted ? '系统提醒' : '开启通知';
       $('#btnRequestNotify').hidden = granted;
       $('#btnRequestNotify').textContent = '开启通知权限';
-      $('#btnTestNotify').hidden = !granted;
+      $('#btnTestNotify').hidden = !granted || !enabled;
       $('#btnExactAlarm').hidden = exact;
       return;
     }
@@ -1166,7 +1186,7 @@
   }
 
   function pushTodayNotifications(force = false) {
-    if (!notifySupported() || Notification.permission !== 'granted') return;
+    if (state.settings.notificationsEnabled === false || !notifySupported() || Notification.permission !== 'granted') return;
     const key = 'kedu-notified-' + toISO(TODAY);
     let sent = [];
     try { sent = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { sent = []; }
@@ -1374,6 +1394,8 @@
     });
 
     // 设置
+    $('#setNotifyEnabled').addEventListener('change', saveSettings);
+    $('#setReminderTime').addEventListener('change', saveSettings);
     $('#setQuarterLead').addEventListener('change', saveSettings);
     $('#setUseAuto').addEventListener('change', saveSettings);
     $('#setHolidays').addEventListener('blur', saveSettings);
