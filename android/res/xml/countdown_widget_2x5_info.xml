@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:label="@string/widget_2x5_label"
+    android:description="@string/widget_2x5_description"
+    android:initialLayout="@layout/widget_countdown_2x5"
+    android:minWidth="110dp"
+    android:minHeight="320dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="320dp"
+    android:updatePeriodMillis="1800000"
+    android:resizeMode="none"
+    android:widgetCategory="home_screen" />
