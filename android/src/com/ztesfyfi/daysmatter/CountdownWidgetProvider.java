@@ -13,6 +13,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Calendar;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.TimeZone;
 
 /** Shared implementation for the legacy widget and the three fixed-size variants. */
@@ -60,6 +62,19 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
+    public void onReceive(Context context, Intent intent) {
+        super.onReceive(context, intent);
+        String action = intent == null ? null : intent.getAction();
+        if (Intent.ACTION_DATE_CHANGED.equals(action)
+                || Intent.ACTION_TIME_CHANGED.equals(action)
+                || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+            String json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(DATA, null);
+            if (json != null) updateAll(context, json);
+        }
+    }
+
+    @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         JSONObject data = readData(context);
         for (int id : appWidgetIds) {
@@ -70,7 +85,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
     private static void updateOne(Context context, AppWidgetManager manager, int id,
                                   JSONObject data, int layout, int visibleItems) {
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
-        JSONArray upcoming = getUpcomingItems(data.optJSONArray("items"), visibleItems);
+        JSONArray upcoming = getUpcomingItems(data, visibleItems);
         JSONObject first = upcoming.length() > 0 ? upcoming.optJSONObject(0) : null;
         if (first == null) {
             views.setTextViewText(R.id.widget_title, "刻度 · 倒数日");
@@ -95,9 +110,12 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
     }
 
     /** Recalculate calendar-day countdowns on launcher refresh without opening the app. */
-    private static JSONArray getUpcomingItems(JSONArray source, int limit) {
+    private static JSONArray getUpcomingItems(JSONObject data, int limit) {
         JSONArray result = new JSONArray();
+        JSONArray source = data.optJSONArray("items");
         if (source == null) return result;
+        Set<String> holidays = toDateSet(data.optJSONArray("holidayDates"));
+        Set<String> workdays = toDateSet(data.optJSONArray("workdayDates"));
         for (int i = 0; i < source.length() && result.length() < limit; i++) {
             JSONObject original = source.optJSONObject(i);
             if (original == null) continue;
@@ -109,7 +127,10 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             }
             String unit = item.optString("unit", "天");
             if ("工作日".equals(unit)) {
-                if (item.optInt("count", -1) < 0) continue;
+                int workdayCount = workdaysUntil(item.optString("targetDate", ""), holidays, workdays);
+                if (workdayCount == Integer.MIN_VALUE || workdayCount < 0) continue;
+                try { item.put("count", workdayCount); }
+                catch (org.json.JSONException ignored) { continue; }
             } else {
                 int days = daysUntil(item.optString("targetDate", ""));
                 if (days == Integer.MIN_VALUE || days < 0) continue;
@@ -122,6 +143,58 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             result.put(item);
         }
         return result;
+    }
+
+    private static Set<String> toDateSet(JSONArray values) {
+        Set<String> result = new HashSet<>();
+        if (values == null) return result;
+        for (int i = 0; i < values.length(); i++) {
+            String value = values.optString(i, "");
+            if (value.matches("\\d{4}-\\d{2}-\\d{2}")) result.add(value);
+        }
+        return result;
+    }
+
+    /** Recalculate (today, deadline] using the exact rules snapshot sent by the app. */
+    private static int workdaysUntil(String isoDate, Set<String> holidays, Set<String> workdays) {
+        if (isoDate == null || !isoDate.matches("\\d{4}-\\d{2}-\\d{2}")) return Integer.MIN_VALUE;
+        try {
+            String[] parts = isoDate.split("-");
+            Calendar target = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            target.clear();
+            target.setLenient(false);
+            target.set(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]) - 1,
+                    Integer.parseInt(parts[2]));
+            long targetMillis = target.getTimeInMillis();
+
+            Calendar local = Calendar.getInstance();
+            Calendar cursor = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            cursor.clear();
+            cursor.set(local.get(Calendar.YEAR), local.get(Calendar.MONTH),
+                    local.get(Calendar.DAY_OF_MONTH));
+            if (targetMillis < cursor.getTimeInMillis()) return -1;
+
+            int count = 0;
+            cursor.add(Calendar.DAY_OF_MONTH, 1);
+            int guard = 0;
+            while (cursor.getTimeInMillis() <= targetMillis && guard++ < 36600) {
+                String key = String.format(java.util.Locale.US, "%04d-%02d-%02d",
+                        cursor.get(Calendar.YEAR), cursor.get(Calendar.MONTH) + 1,
+                        cursor.get(Calendar.DAY_OF_MONTH));
+                boolean working;
+                if (workdays.contains(key)) working = true;
+                else if (holidays.contains(key)) working = false;
+                else {
+                    int weekday = cursor.get(Calendar.DAY_OF_WEEK);
+                    working = weekday != Calendar.SATURDAY && weekday != Calendar.SUNDAY;
+                }
+                if (working) count++;
+                cursor.add(Calendar.DAY_OF_MONTH, 1);
+            }
+            return guard >= 36600 ? Integer.MIN_VALUE : count;
+        } catch (Exception e) {
+            return Integer.MIN_VALUE;
+        }
     }
 
     private static int daysUntil(String isoDate) {
