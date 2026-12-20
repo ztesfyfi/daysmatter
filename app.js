@@ -463,25 +463,24 @@
         }));
       const todayKey = toISO(TODAY);
       const taskModels = models.filter((item) => item.unit === '工作日' && item.targetDate);
-      const maxYear = taskModels.reduce((max, item) => {
-        const year = Number(String(item.targetDate).slice(0, 4));
-        return Number.isInteger(year) ? Math.max(max, year) : max;
-      }, TODAY.getFullYear());
+      const maxDateKey = taskModels.reduce((max, item) =>
+        item.targetDate > max ? item.targetDate : max, todayKey);
+      const maxYear = Number(maxDateKey.slice(0, 4));
       const holidayDates = new Set();
       if (state.settings.workdayMode === 'china') {
-        for (let year = TODAY.getFullYear(); year <= Math.min(2100, maxYear); year++) {
+        for (let year = TODAY.getFullYear(); taskModels.length && year <= Math.min(2100, maxYear); year++) {
           const official = typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[year];
           const dates = official ? WORKDAY_CN.holidays[year] : autoHolidays(year);
           dates.forEach((date) => {
-            if (date >= todayKey) holidayDates.add(date);
+            if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
           });
         }
       }
       (state.settings.extraHolidays || []).forEach((date) => {
-        if (date >= todayKey) holidayDates.add(date);
+        if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
       });
       const workdayDates = (state.settings.extraWorkdays || [])
-        .filter((date) => date >= todayKey);
+        .filter((date) => date >= todayKey && date <= maxDateKey);
       const widgetData = {
         items: models,
         workdayMode: state.settings.workdayMode || 'china',
