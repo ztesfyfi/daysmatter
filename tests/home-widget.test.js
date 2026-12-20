@@ -16,9 +16,17 @@ assert(provider.includes('new CountdownWidget2x2Provider()'));
 assert(provider.includes('new CountdownWidget2x4Provider()'));
 assert(provider.includes('new CountdownWidget2x5Provider()'));
 assert(provider.includes('targetDate'));
+assert(provider.includes('workdaysUntil('), 'Widget must recalculate workday countdowns natively');
+assert(provider.includes('holidayDates'));
+assert(provider.includes('workdayDates'));
+assert(provider.includes('Intent.ACTION_DATE_CHANGED'), 'Widget must refresh at local date changes');
+assert(manifest.includes('android.intent.action.DATE_CHANGED'));
 assert(activity.includes('CountdownWidgetProvider.updateAll(MainActivity.this, json)'));
 assert(app.includes('function syncHomeWidget()'));
-assert(app.includes('window.AndroidBridge.updateWidget(JSON.stringify({ items: models }))'));
+assert(app.includes('window.AndroidBridge.updateWidget(JSON.stringify(widgetData))'));
+assert(app.includes('holidayDates: Array.from(holidayDates).sort()'));
+assert(app.includes('workdayDates: workdayDates.slice().sort()'));
+assert(app.includes("state.settings.workdayMode || 'china'"));
 assert(app.includes('.slice(0, 20)'));
 
 const variants = [
