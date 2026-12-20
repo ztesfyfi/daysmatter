@@ -461,7 +461,34 @@
           date: m.dateText,
           targetDate: toISO(m.dueDate)
         }));
-      window.AndroidBridge.updateWidget(JSON.stringify({ items: models }));
+      const todayKey = toISO(TODAY);
+      const taskModels = models.filter((item) => item.unit === '工作日' && item.targetDate);
+      const maxYear = taskModels.reduce((max, item) => {
+        const year = Number(String(item.targetDate).slice(0, 4));
+        return Number.isInteger(year) ? Math.max(max, year) : max;
+      }, TODAY.getFullYear());
+      const holidayDates = new Set();
+      if (state.settings.workdayMode === 'china') {
+        for (let year = TODAY.getFullYear(); year <= Math.min(2100, maxYear); year++) {
+          const official = typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[year];
+          const dates = official ? WORKDAY_CN.holidays[year] : autoHolidays(year);
+          dates.forEach((date) => {
+            if (date >= todayKey) holidayDates.add(date);
+          });
+        }
+      }
+      (state.settings.extraHolidays || []).forEach((date) => {
+        if (date >= todayKey) holidayDates.add(date);
+      });
+      const workdayDates = (state.settings.extraWorkdays || [])
+        .filter((date) => date >= todayKey);
+      const widgetData = {
+        items: models,
+        workdayMode: state.settings.workdayMode || 'china',
+        holidayDates: Array.from(holidayDates).sort(),
+        workdayDates: workdayDates.slice().sort()
+      };
+      window.AndroidBridge.updateWidget(JSON.stringify(widgetData));
     } catch (e) {
       // A widget update must never interrupt normal app rendering.
     }
