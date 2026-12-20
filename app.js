@@ -467,25 +467,36 @@
         item.targetDate > max ? item.targetDate : max, todayKey);
       const maxYear = Number(maxDateKey.slice(0, 4));
       const holidayDates = new Set();
+      const workdayDates = new Set();
       if (state.settings.workdayMode === 'china') {
         for (let year = TODAY.getFullYear(); taskModels.length && year <= Math.min(2100, maxYear); year++) {
-          const official = typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[year];
-          const dates = official ? WORKDAY_CN.holidays[year] : autoHolidays(year);
-          dates.forEach((date) => {
-            if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
-          });
+          const officialHolidays = typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[year];
+          if (officialHolidays) {
+            officialHolidays.forEach((date) => {
+              if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
+            });
+            const officialWorkdays = WORKDAY_CN.workdays[year];
+            if (officialWorkdays) officialWorkdays.forEach((date) => {
+              if (date >= todayKey && date <= maxDateKey) workdayDates.add(date);
+            });
+          } else {
+            autoHolidays(year).forEach((date) => {
+              if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
+            });
+          }
         }
       }
-      (state.settings.extraHolidays || []).forEach((date) => {
-        if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
-      });
-      const workdayDates = (state.settings.extraWorkdays || [])
+      const extraHolidayDates = (state.settings.extraHolidays || [])
+        .filter((date) => date >= todayKey && date <= maxDateKey);
+      const extraWorkdayDates = (state.settings.extraWorkdays || [])
         .filter((date) => date >= todayKey && date <= maxDateKey);
       const widgetData = {
         items: models,
         workdayMode: state.settings.workdayMode || 'china',
         holidayDates: Array.from(holidayDates).sort(),
-        workdayDates: workdayDates.slice().sort()
+        workdayDates: Array.from(workdayDates).sort(),
+        extraHolidayDates: extraHolidayDates.slice().sort(),
+        extraWorkdayDates: extraWorkdayDates.slice().sort()
       };
       window.AndroidBridge.updateWidget(JSON.stringify(widgetData));
     } catch (e) {
