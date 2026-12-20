@@ -461,7 +461,44 @@
           date: m.dateText,
           targetDate: toISO(m.dueDate)
         }));
-      window.AndroidBridge.updateWidget(JSON.stringify({ items: models }));
+      const todayKey = toISO(TODAY);
+      const taskModels = models.filter((item) => item.unit === '工作日' && item.targetDate);
+      const maxDateKey = taskModels.reduce((max, item) =>
+        item.targetDate > max ? item.targetDate : max, todayKey);
+      const maxYear = Number(maxDateKey.slice(0, 4));
+      const holidayDates = new Set();
+      const workdayDates = new Set();
+      if (state.settings.workdayMode === 'china') {
+        for (let year = TODAY.getFullYear(); taskModels.length && year <= Math.min(2100, maxYear); year++) {
+          const officialHolidays = typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[year];
+          if (officialHolidays) {
+            officialHolidays.forEach((date) => {
+              if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
+            });
+            const officialWorkdays = WORKDAY_CN.workdays[year];
+            if (officialWorkdays) officialWorkdays.forEach((date) => {
+              if (date >= todayKey && date <= maxDateKey) workdayDates.add(date);
+            });
+          } else {
+            autoHolidays(year).forEach((date) => {
+              if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
+            });
+          }
+        }
+      }
+      const extraHolidayDates = (state.settings.extraHolidays || [])
+        .filter((date) => date >= todayKey && date <= maxDateKey);
+      const extraWorkdayDates = (state.settings.extraWorkdays || [])
+        .filter((date) => date >= todayKey && date <= maxDateKey);
+      const widgetData = {
+        items: models,
+        workdayMode: state.settings.workdayMode || 'china',
+        holidayDates: Array.from(holidayDates).sort(),
+        workdayDates: Array.from(workdayDates).sort(),
+        extraHolidayDates: extraHolidayDates.slice().sort(),
+        extraWorkdayDates: extraWorkdayDates.slice().sort()
+      };
+      window.AndroidBridge.updateWidget(JSON.stringify(widgetData));
     } catch (e) {
       // A widget update must never interrupt normal app rendering.
     }
