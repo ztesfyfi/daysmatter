@@ -1512,7 +1512,6 @@
 
   /* ---------------- 事件绑定 ---------------- */
   function bind() {
-    $('#btnAdd').addEventListener('click', () => openEditor(null));
     $('#btnAddTop').addEventListener('click', () => openEditor(null));
     $('#btnEmptyAdd').addEventListener('click', () => openEditor(null));
     $('#btnSettings').addEventListener('click', openSettings);
