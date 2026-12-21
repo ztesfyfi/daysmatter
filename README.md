@@ -26,11 +26,11 @@
 
 ## 下载安装
 
-[**⬇️ 下载 APK（v1.0.0）**](https://github.com/ztesfyfi/daysmatter/releases/download/v1.0.0/kedu-1.0.0.apk) · 校验值见 [SHA256SUMS.txt](https://github.com/ztesfyfi/daysmatter/releases/download/v1.0.0/SHA256SUMS.txt)
+[**⬇️ 下载 APK（v1.0.2）**](https://github.com/ztesfyfi/daysmatter/releases/download/v1.0.0/kedu-1.0.2.apk) · 校验值见 [SHA256SUMS.txt](https://github.com/ztesfyfi/daysmatter/releases/download/v1.0.0/SHA256SUMS.txt)
 
 - 所有版本在 [Releases](https://github.com/ztesfyfi/daysmatter/releases) 里；APK 工作流改为手动触发，源码验证 CI 不生成 APK
 - 仓库内也保留一份：[`dist/kedu-1.0.0.apk`](dist/kedu-1.0.0.apk)
-- 支持 Android 7.0（API 24）及以上；包名 `com.ztesfyfi.daysmatter`，版本 1.0.0，约 63 KB
+- 支持 Android 7.0（API 24）及以上；包名 `com.ztesfyfi.daysmatter`，版本 1.0.2，约 64 KB
 - 首次安装需在系统里允许「安装未知来源应用」
 
 ## 自己构建 APK
@@ -54,17 +54,11 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 
 CI 源码验证只执行语法、测试、Manifest 与 Java 编译，不生成 APK。`.github/workflows/build-apk.yml` 保留为手动工作流，避免日常推送主线时自动构建 APK。
 
-### 签名
+### 签名安全说明
 
-仓库内含 `android/keystore/kedu-release.jks`（别名 `kedu`，密码 `kedu2026`），目的是让任何人都能复现出**签名一致**的 APK，方便升级覆盖安装。
+仓库历史中曾公开包含正式签名 keystore 及其口令，因此该签名身份已视为泄露。现有安装包仍依赖旧签名才能原位升级；在完成用户迁移方案之前，不应直接替换密钥或删除唯一兼容材料。
 
-**这是公开的私钥**：只适合个人 / 自用分发。若要上架或对外发布，请自行生成新 keystore 并妥善保管：
-
-```bash
-keytool -genkeypair -keystore my-release.jks -alias mykey \
-  -keyalg RSA -keysize 2048 -validity 10950
-KS_PASS=你的密码 ./android/build.sh
-```
+**该旧密钥不再适合用于可信任的对外发布。** 后续应将新的签名材料迁移到 GitHub Actions Secrets，并制定旧安装用户迁移/升级策略。仓库当前构建方式仍保留旧签名兼容性，签名迁移尚未完成。
 
 ## 目录结构
 
