@@ -61,3 +61,15 @@ assert.match(fallbackBody, /if \(sameDayReminderTimes\.has\(storageKey\)\) retur
     Date.now = originalNow;
   }
 }
+
+assert.match(source, /ReminderReceiver\.wasFired\(context, firedKey\)/, "expired reminders must be checked against persisted delivery state");
+assert.match(source, /at = System\.currentTimeMillis\(\) \+ 60L \* 1000L/, "expired but unfired reminders must receive a catch-up alarm instead of being discarded");
+assert.match(source, /intent\.putExtra\("firedKey", firedKey\)/, "the stable reminder key must reach the receiver");
+const receiver = fs.readFileSync("android/src/com/ztesfyfi/daysmatter/ReminderReceiver.java", "utf8");
+assert.match(receiver, /static boolean wasFired/);
+assert.match(receiver, /markFired\(context, intent\.getStringExtra\("firedKey"\)\)/, "a reminder is marked fired only after notification succeeds");
+assert.match(receiver, /nm\.areNotificationsEnabled\(\)/, "blocked notifications must not be marked as delivered");
+assert.match(receiver, /POST_NOTIFICATIONS/, "Android 13 notification permission must be checked before marking delivery");
+
+assert.match(source, /previousTimes\.put\(oldKey, old\.optLong\("at", 0L\)\)/, "the last accepted catch-up alarm time must be persisted by stable reminder key");
+assert.match(source, /previousAt > System\.currentTimeMillis\(\)[\s\S]*?item\.put\("at", previousAt\)/, "frequent syncs must preserve a still-pending catch-up time instead of postponing it");

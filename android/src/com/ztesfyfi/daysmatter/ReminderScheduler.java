@@ -55,11 +55,29 @@ public final class ReminderScheduler {
 
         // Validate the incoming plan before touching currently scheduled alarms.
         java.util.HashSet<Integer> nextCodes = new java.util.HashSet<>();
+        java.util.HashMap<String, Long> previousTimes = new java.util.HashMap<>();
+        for (int i = 0; i < previous.length(); i++) {
+            JSONObject old = previous.optJSONObject(i);
+            if (old != null) {
+                String oldKey = old.optString("key", "");
+                if (!oldKey.isEmpty()) previousTimes.put(oldKey, old.optLong("at", 0L));
+            }
+        }
         for (int i = 0; i < next.length(); i++) {
             JSONObject item = next.getJSONObject(i);
             int code = item.getInt("requestCode");
             if (!nextCodes.add(code)) throw new IllegalArgumentException("提醒 requestCode 重复：" + code);
             item.getLong("at");
+            // Keep a previously persisted catch-up time while it is still pending.
+            // This prevents frequent app/widget syncs from postponing delivery forever.
+            String itemKey = item.optString("key", "");
+            Long previousAt = previousTimes.get(itemKey);
+            if (!itemKey.isEmpty() && previousAt != null
+                    && previousAt > System.currentTimeMillis()
+                    && item.getLong("at") <= System.currentTimeMillis()
+                    && !ReminderReceiver.wasFired(context, itemKey)) {
+                item.put("at", previousAt);
+            }
         }
 
         JSONArray accepted = new JSONArray();
@@ -98,13 +116,21 @@ public final class ReminderScheduler {
 
     private static boolean scheduleItem(Context context, AlarmManager am, JSONObject item) throws Exception {
         long at = item.getLong("at");
-        if (at <= System.currentTimeMillis()) return false;
         int code = item.getInt("requestCode");
+        String firedKey = item.optString("key", String.valueOf(code));
+        if (at <= System.currentTimeMillis()) {
+            if (ReminderReceiver.wasFired(context, firedKey)) return false;
+            // The OS may have delayed delivery. Do not discard an unconfirmed reminder;
+            // move it a short distance into the future so it gets one catch-up attempt.
+            at = System.currentTimeMillis() + 60L * 1000L;
+            item.put("at", at);
+        }
         Intent intent = new Intent(context, ReminderReceiver.class);
         intent.setAction(context.getPackageName() + ".REMINDER." + code);
         intent.putExtra("title", item.optString("title", "重要日期"));
         intent.putExtra("body", item.optString("body", "今天有一件值得记住的事"));
         intent.putExtra("notificationId", code);
+        intent.putExtra("firedKey", firedKey);
         PendingIntent pi = PendingIntent.getBroadcast(context, code, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (Build.VERSION.SDK_INT >= 23) {
