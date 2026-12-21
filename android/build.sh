@@ -33,6 +33,8 @@ fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT/assets/www" "$OUT/classes" "$OUT/dex" "$OUT/gen" "$DIST"
+# Prevent stale or broken APKs from being bundled beside the newly built release.
+rm -f "$DIST"/kedu-*.apk "$DIST"/kedu-*.apk.idsig "$DIST/SHA256SUMS.txt"
 
 echo "[1/7] 复制 Web 资源到 assets/www"
 REQUIRED_WEB_ASSETS=(index.html styles.css app.js lunar.js lunar-data.js workday-data.js data-transfer.js security-utils.js storage-utils.js state-utils.js)
