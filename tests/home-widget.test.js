@@ -29,6 +29,8 @@ assert(!provider.includes('holidayDates') && !provider.includes('extraWorkdays.c
 assert(provider.includes('json.length() > 131072'));
 assert(provider.includes('Intent.ACTION_DATE_CHANGED'), 'Widget must refresh at local date changes');
 assert(manifest.includes('android.intent.action.DATE_CHANGED'));
+assert(manifest.includes('android.intent.action.TIME_SET'));
+assert(manifest.includes('android.intent.action.TIMEZONE_CHANGED'));
 assert(activity.includes('CountdownWidgetProvider.updateAll(MainActivity.this, json)'));
 assert(app.includes('function syncHomeWidget()'));
 assert(app.includes('if (isWorkday(d)) workingDates.add(toISO(d))'), 'JS is the single source of workday decisions');
@@ -54,6 +56,7 @@ for (const variant of variants) {
   const layout = fs.readFileSync('android/res/layout/widget_countdown_' + variant.size + '.xml', 'utf8');
   assert(manifest.includes(className), 'Missing manifest receiver ' + className);
   assert(manifest.includes('@xml/countdown_widget_' + variant.size + '_info'));
+  assert.match(manifest, new RegExp(className + '[\\s\\S]*?android.intent.action.DATE_CHANGED'), 'Every widget size must refresh after date rollover');
   assert(java.includes('visibleItems() { return ' + variant.items + '; }'));
   assert(metadata.includes('android:minWidth="110dp"'));
   assert(metadata.includes('android:minHeight="' + variant.height + 'dp"'));
