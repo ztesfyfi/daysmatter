@@ -23,6 +23,11 @@ public class ReminderReceiver extends BroadcastReceiver {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(context, ReminderScheduler.CHANNEL_ID)
                 : new Notification.Builder(context);
+        if (Build.VERSION.SDK_INT < 26) {
+            // Notification channels own sound/vibration on Android 8+.
+            // Older supported devices need explicit defaults on each notification.
+            builder.setDefaults(Notification.DEFAULT_ALL);
+        }
         builder.setSmallIcon(context.getApplicationInfo().icon)
                 .setContentTitle(title == null ? "刻度 · 提醒" : title)
                 .setContentText(body == null ? "今天有一件值得记住的事" : body)

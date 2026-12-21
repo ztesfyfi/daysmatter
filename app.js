@@ -1281,12 +1281,27 @@
   /* ---------------- Android 原生提醒 ---------------- */
   const IS_APP = !!(window.AndroidBridge && window.AndroidBridge.saveText);
 
-  function reminderTimestamp(date) {
-    const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), state.settings.reminderHour, state.settings.reminderMinute, 0, 0);
-    if (toISO(date) === toISO(TODAY) && at.getTime() <= Date.now()) {
-      return Date.now() + 60 * 1000;
+  // A same-day reminder whose configured clock time has passed gets one stable
+  // catch-up timestamp. Persist it so save()/onResume()/re-render syncs cannot
+  // keep pushing the alarm forward by another minute.
+  const sameDayReminderTimes = new Map();
+  function reminderTimestamp(date, reminderKey) {
+    const hour = Number(state.settings.reminderHour) || 0;
+    const minute = Number(state.settings.reminderMinute) || 0;
+    const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute, 0, 0).getTime();
+    if (toISO(date) !== toISO(TODAY) || at > Date.now()) return at;
+
+    const storageKey = 'kedu-reminder-at-v1:' + [reminderKey, toISO(date), hour, minute].join('|');
+    try {
+      const saved = Number(window.localStorage.getItem(storageKey));
+      if (Number.isFinite(saved) && saved > 0) return saved;
+    } catch (e) {
+      if (sameDayReminderTimes.has(storageKey)) return sameDayReminderTimes.get(storageKey);
     }
-    return at.getTime();
+    const scheduled = Date.now() + 60 * 1000;
+    sameDayReminderTimes.set(storageKey, scheduled);
+    try { window.localStorage.setItem(storageKey, String(scheduled)); } catch (e) { /* Keep this page session idempotent. */ }
+    return scheduled;
   }
 
   function reminderRequestCode(value) {
@@ -1308,7 +1323,7 @@
       list.push({
         key,
         requestCode: 0,
-        at: reminderTimestamp(fire),
+        at: reminderTimestamp(fire, key),
         title: '刻度 · ' + ev.title,
         body: ev.kind === 'task'
           ? (phase === 'due' ? '工作事务今天截止：' : '工作事务截止日：') + fmtCN(due)
