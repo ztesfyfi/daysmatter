@@ -2,6 +2,10 @@
 android/build/
 dist/*.idsig
 
+# Signing material must never be added as a new tracked file.
+*.jks
+*.keystore
+
 # 本地开发
 .toolchain/
 *.log

@@ -1293,11 +1293,15 @@
 
     const storageKey = 'kedu-reminder-at-v1:' + [reminderKey, toISO(date), hour, minute].join('|');
     try {
-      const saved = Number(window.localStorage.getItem(storageKey));
+      const rawSaved = window.localStorage.getItem(storageKey);
+      const saved = rawSaved == null ? NaN : Number(rawSaved);
       if (Number.isFinite(saved) && saved > 0) return saved;
     } catch (e) {
-      if (sameDayReminderTimes.has(storageKey)) return sameDayReminderTimes.get(storageKey);
+      // Fall through to the in-memory value when storage is unavailable.
     }
+    // Also use the in-memory value when reads work but writes are blocked
+    // (for example, quota/security restrictions in the WebView).
+    if (sameDayReminderTimes.has(storageKey)) return sameDayReminderTimes.get(storageKey);
     const scheduled = Date.now() + 60 * 1000;
     sameDayReminderTimes.set(storageKey, scheduled);
     try { window.localStorage.setItem(storageKey, String(scheduled)); } catch (e) { /* Keep this page session idempotent. */ }
