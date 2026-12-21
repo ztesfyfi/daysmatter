@@ -233,8 +233,8 @@
 
   function lastWorkdayOnOrBefore(date) {
     let d = startOfDay(date);
-    let guard = 0;
-    while (!isWorkday(d) && guard++ < 40) d = addDays(d, -1);
+    // 不设 40 天等人为上限：连续长假或用户自定义休息日都必须继续向前查找。
+    while (!isWorkday(d)) d = addDays(d, -1);
     return d;
   }
 
@@ -285,11 +285,15 @@
 
   function nextAnniversary(ev, today) {
     const startYear = ev.startYear || today.getFullYear();
-    let y = today.getFullYear();
-    for (let i = 0; i < 4; i++, y++) {
+    const firstYear = today.getFullYear();
+    const lastYear = ev.calendar === 'lunar'
+      ? LUNAR_MAX
+      : Math.min(9999, firstYear + 100);
+    // 逐年跳过数据缺口/无效闰月，不因连续几个年份转换失败就误报不支持。
+    for (let y = firstYear; y <= lastYear; y++) {
       const date = ev.calendar === 'lunar' ? lunarOccurrence(ev, y) : solarOccurrence(ev, y);
-      if (!date) continue;
-      if (date >= today) return { date, year: y, ordinal: y - startYear };
+      if (!date || date < today) continue;
+      return { date, year: y, ordinal: y - startYear };
     }
     return null;
   }
@@ -322,9 +326,9 @@
       m.special = isSpecialOrdinal(occ.ordinal);
       m.days = dayDiff(today, occ.date);
       m.dateText = `${fmtCN(occ.date)} · ${weekday(occ.date)}`;
-      const lunar = ev.calendar === 'lunar'
-        ? LunarCN.lunarToSolar(occ.date.getFullYear(), occ.date.getMonth() + 1, occ.date.getDate())
-        : null;
+      const lunar = LunarCN.solarToLunar(
+        occ.date.getFullYear(), occ.date.getMonth() + 1, occ.date.getDate()
+      );
       if (ev.calendar === 'lunar') {
         m.lunarText = LunarCN.describe(occ.year, ev.month, ev.day, ev.isLeap && LunarCN.leapMonth(occ.year) === ev.month);
       } else if (lunar) {
@@ -368,7 +372,8 @@
     // 大数字
     if (ev.kind === 'task') {
       const left = m.workdaysLeft;
-      if (left === 0) { m.bigText = '今天截止'; m.bigClass = 'today'; }
+      if (m.days < 0) { m.bigText = `已过期 ${-m.days} 天`; m.bigClass = 'past'; }
+      else if (left === 0) { m.bigText = '今天截止'; m.bigClass = 'today'; }
       else { m.bigText = String(left); m.bigClass = ''; }
     } else if (m.days === 0) {
       m.bigText = '就是今天'; m.bigClass = 'today';
@@ -379,8 +384,9 @@
     }
 
     // 状态
-    if (ev.kind === 'countdown' && m.days < 0) {
-      m.stateText = '已结束'; m.stateKind = 'done';
+    if ((ev.kind === 'task' || ev.kind === 'countdown') && m.days < 0) {
+      m.stateText = ev.kind === 'task' ? `已过期 ${-m.days} 天` : '已结束';
+      m.stateKind = 'done';
     } else if (m.days === 0) {
       m.stateText = '今天'; m.stateKind = 'active';
     } else if (m.active) {
@@ -467,37 +473,17 @@
       const maxDateKey = taskModels.reduce((max, item) =>
         item.targetDate > max ? item.targetDate : max, todayKey);
       const maxYear = Number(maxDateKey.slice(0, 4));
-      const holidayDates = new Set();
-      const workdayDates = new Set();
-      if (state.settings.workdayMode === 'china') {
-        for (let year = TODAY.getFullYear(); taskModels.length && year <= Math.min(2100, maxYear); year++) {
-          const officialHolidays = typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[year];
-          if (officialHolidays) {
-            officialHolidays.forEach((date) => {
-              if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
-            });
-            const officialWorkdays = WORKDAY_CN.workdays[year];
-            if (officialWorkdays) officialWorkdays.forEach((date) => {
-              if (date >= todayKey && date <= maxDateKey) workdayDates.add(date);
-            });
-          } else {
-            autoHolidays(year).forEach((date) => {
-              if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
-            });
-          }
+      // 工作日判断只在 JS 核心完成；小组件接收已解析的工作日日期集合，
+      // Java 仅负责按集合计数，不再复制节假日优先级/周末规则。
+      const workingDates = new Set();
+      if (taskModels.length) {
+        for (let d = addDays(TODAY, 1); toISO(d) <= maxDateKey; d = addDays(d, 1)) {
+          if (isWorkday(d)) workingDates.add(toISO(d));
         }
       }
-      const extraHolidayDates = (state.settings.extraHolidays || [])
-        .filter((date) => date >= todayKey && date <= maxDateKey);
-      const extraWorkdayDates = (state.settings.extraWorkdays || [])
-        .filter((date) => date >= todayKey && date <= maxDateKey);
       const widgetData = {
         items: models,
-        workdayMode: state.settings.workdayMode || 'china',
-        holidayDates: Array.from(holidayDates).sort(),
-        workdayDates: Array.from(workdayDates).sort(),
-        extraHolidayDates: extraHolidayDates.slice().sort(),
-        extraWorkdayDates: extraWorkdayDates.slice().sort()
+        workingDates: Array.from(workingDates).sort()
       };
       window.AndroidBridge.updateWidget(JSON.stringify(widgetData));
     } catch (e) {
@@ -614,6 +600,15 @@
     </button>`;
   }
 
+  function compareManualOrder(a, b) {
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    const orderDiff = Number(a.order || 0) - Number(b.order || 0);
+    if (orderDiff) return orderDiff;
+    const createdDiff = Number(a.createdAt || 0) - Number(b.createdAt || 0);
+    if (createdDiff) return createdDiff;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  }
+
   function sortModels(list, mode) {
     const arr = list.slice();
     arr.sort((a, b) => {
@@ -622,28 +617,26 @@
       if (orderDiff) return orderDiff;
       if (mode === 'name') return a.title.localeCompare(b.title, 'zh-Hans-CN');
       if (mode === 'created') return (b.ev.createdAt || 0) - (a.ev.createdAt || 0);
-      return a.sort - b.sort;
+      const dueDiff = a.sort - b.sort;
+      if (dueDiff) return dueDiff;
+      return compareManualOrder(a.ev, b.ev);
     });
     return arr;
   }
 
   function moveEvent(id, direction) {
-    const ordered = activeEvents().slice().sort((a, b) => {
-      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
-      return Number(a.order || 0) - Number(b.order || 0);
-    });
+    const ordered = activeEvents().slice().sort(compareManualOrder);
     const index = ordered.findIndex((ev) => ev.id === id);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= ordered.length) return;
-    const current = ordered[index];
-    const other = ordered[target];
-    if (!!current.pinned !== !!other.pinned) {
+    if (!!ordered[index].pinned !== !!ordered[target].pinned) {
       toast('置顶事件与普通事件分区排序，请先调整置顶状态');
       return;
     }
-    const value = current.order;
-    current.order = other.order;
-    other.order = value;
+    const moved = ordered.splice(index, 1)[0];
+    ordered.splice(target, 0, moved);
+    // 重新分配唯一且有间隔的序号，避免历史重复 order 导致交换无效。
+    ordered.forEach((ev, position) => { ev.order = (position + 1) * 1000; });
     if (!save()) { render(); return; }
     render();
     openEditor(id);
@@ -984,8 +977,12 @@
     const leapNote = leap ? `该年闰${LunarCN.MONTH_NAMES[leap - 1]}` : '该年无闰月';
     const dim = LunarCN.daysInMonth(y, m, false);
     const dayNote = d > dim ? `该月为小月（${dim} 天），将按 ${LunarCN.DAY_NAMES[dim - 1]} 计算` : '';
-    hint.className = 'hint';
-    hint.textContent = `${leapNote}。${dayNote || `该月 ${dim} 天。`} 数据范围 ${LUNAR_MIN}—${LUNAR_MAX}。`;
+    const leapRequested = $('#fLeap').checked;
+    const leapFallback = leapRequested && leap !== m
+      ? '当前年份没有所选月份的闰月，保存时将按同月平月计算。'
+      : '';
+    hint.className = leapFallback ? 'hint warn' : 'hint';
+    hint.textContent = `${leapNote}。${leapFallback}${dayNote || `该月 ${dim} 天。`} 数据范围 ${LUNAR_MIN}—${LUNAR_MAX}。`;
   }
 
   function submitForm(e) {
@@ -1283,29 +1280,31 @@
     return at.getTime();
   }
 
-  function reminderRequestCode(id, date) {
-    const value = id + '|' + toISO(date);
-    let hash = 0;
-    for (let i = 0; i < value.length; i++) hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
-    return (hash & 0x7fffffff) || 1;
-  }
-
   function collectNativeReminders() {
     const list = [];
     if (!state.settings.notificationsEnabled) return list;
     const today = startOfDay(new Date());
-    const add = (ev, due, start, suffix) => {
-      if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
-      let fire = startOfDay(start);
+    const addFire = (ev, due, fireDate, stage) => {
+      if (!due || !fireDate || due < today || fireDate.getFullYear() > today.getFullYear() + 5) return;
+      let fire = startOfDay(fireDate);
       if (fire < today) fire = today;
+      const dueDay = toISO(fire) === toISO(due);
+      const body = ev.kind === 'task'
+        ? (dueDay ? '今天截止：' : '工作事务将于 ') + fmtCN(due)
+        : '重要日期：' + fmtCN(due) + (dueDay ? ' · 就是今天' : ' · 还有 ' + dayDiff(fire, due) + ' 天');
+      // 由本次完整提醒计划内的递增序号分配 ID，避免字符串哈希碰撞。
       list.push({
-        requestCode: reminderRequestCode(ev.id + (suffix || ''), fire),
+        requestCode: list.length + 1,
         at: reminderTimestamp(fire),
         title: '刻度 · ' + ev.title,
-        body: ev.kind === 'task'
-          ? '工作事务截止日：' + fmtCN(due)
-          : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
+        body,
+        stage
       });
+    };
+    const add = (ev, due, start, suffix) => {
+      if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
+      addFire(ev, due, start, (suffix || '') + ':lead');
+      if (toISO(start) !== toISO(due)) addFire(ev, due, due, (suffix || '') + ':due');
     };
 
     for (const ev of activeEvents()) {
