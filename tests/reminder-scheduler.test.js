@@ -34,3 +34,28 @@ const fallbackEnd = app.indexOf('function reminderRequestCode', fallbackStart);
 const fallbackBody = app.slice(fallbackStart, fallbackEnd);
 assert.ok(fallbackBody.indexOf('catch (e)') < fallbackBody.indexOf('sameDayReminderTimes.has(storageKey)'), 'memory cache must be checked after storage read failures');
 assert.match(fallbackBody, /if \(sameDayReminderTimes\.has\(storageKey\)\) return sameDayReminderTimes\.get\(storageKey\)/, 'memory cache must also be reused when reads work but writes fail');
+
+{
+  const timestampMatch = app.match(/function reminderTimestamp\(date, reminderKey\) \{[\s\S]*?\n  \}/);
+  assert.ok(timestampMatch, 'reminderTimestamp implementation must be extractable for behavior testing');
+  const originalNow = Date.now;
+  const fixedNow = new Date(2026, 11, 21, 10, 0, 0).getTime();
+  Date.now = () => fixedNow;
+  try {
+    const day = new Date(2026, 11, 21, 0, 0, 0);
+    const toISO = value => value.getFullYear() + '-' + String(value.getMonth() + 1).padStart(2, '0') + '-' + String(value.getDate()).padStart(2, '0');
+    const cache = new Map();
+    const state = { settings: { reminderHour: 9, reminderMinute: 0 } };
+    const blockedWriteWindow = { localStorage: { getItem: () => null, setItem: () => { throw new Error('storage quota'); } } };
+    const createTimestamp = new Function('state', 'TODAY', 'toISO', 'window', 'sameDayReminderTimes', 'return (' + timestampMatch[0] + ');');
+    const timestamp = createTimestamp(state, day, toISO, blockedWriteWindow, cache);
+    assert.equal(createTimestamp(state, day, toISO, blockedWriteWindow, cache), timestamp, 'repeated syncs must reuse the same timestamp when localStorage writes fail');
+
+    const blockedReadWindow = { localStorage: { getItem: () => { throw new Error('storage unavailable'); }, setItem: () => { throw new Error('storage unavailable'); } } };
+    const secondCache = new Map();
+    const secondTimestamp = createTimestamp(state, day, toISO, blockedReadWindow, secondCache);
+    assert.equal(createTimestamp(state, day, toISO, blockedReadWindow, secondCache), secondTimestamp, 'repeated syncs must reuse the same timestamp when localStorage reads fail');
+  } finally {
+    Date.now = originalNow;
+  }
+}
