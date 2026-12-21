@@ -43,6 +43,15 @@ assert.deepEqual(JSON.parse(JSON.stringify(kit.unwrap(legacy))), state);
   assert.deepEqual(JSON.parse(JSON.stringify(restored)), state);
   await assert.rejects(() => kit.decodeSyncCode('INVALID'), /同步码格式不正确/);
   await assert.rejects(() => kit.decodeSyncCode(oversizedSyncCode), /超过 2 MB/);
+  if (typeof CompressionStream !== 'undefined') {
+    const bombEnvelope = kit.makeEnvelope('daysmatter-sync',
+      { events: [{ id: 'bomb', title: 'z'.repeat(2 * 1024 * 1024 + 64) }] }, 2);
+    const bombText = JSON.stringify(bombEnvelope);
+    const compressed = await new Response(new Blob([bombText]).stream()
+      .pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    const bombCode = 'KD2G:' + Buffer.from(compressed).toString('base64');
+    await assert.rejects(() => kit.decodeSyncCode(bombCode), /解压后的备份超过 2 MB/);
+  }
   await assert.rejects(() => kit.decodeSyncCode('KD2:' + 'A'.repeat(4 * 1024 * 1024 + 1)), /同步码过大/);
   console.log('Backup integrity and offline sync-code tests passed.');
 })().catch((error) => { console.error(error); process.exitCode = 1; });
