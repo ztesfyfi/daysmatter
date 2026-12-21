@@ -114,11 +114,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         JSONArray result = new JSONArray();
         JSONArray source = data.optJSONArray("items");
         if (source == null) return result;
-        Set<String> holidays = toDateSet(data.optJSONArray("holidayDates"));
-        Set<String> workdays = toDateSet(data.optJSONArray("workdayDates"));
-        Set<String> extraHolidays = toDateSet(data.optJSONArray("extraHolidayDates"));
-        Set<String> extraWorkdays = toDateSet(data.optJSONArray("extraWorkdayDates"));
-        boolean chinaMode = "china".equals(data.optString("workdayMode", "china"));
+        Set<String> workingDates = toDateSet(data.optJSONArray("workingDates"));
         for (int i = 0; i < source.length() && result.length() < limit; i++) {
             JSONObject original = source.optJSONObject(i);
             if (original == null) continue;
@@ -130,8 +126,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             }
             String unit = item.optString("unit", "天");
             if ("工作日".equals(unit)) {
-                int workdayCount = workdaysUntil(item.optString("targetDate", ""), chinaMode,
-                        holidays, workdays, extraHolidays, extraWorkdays);
+                int workdayCount = workdaysUntil(item.optString("targetDate", ""), workingDates);
                 if (workdayCount == Integer.MIN_VALUE || workdayCount < 0) continue;
                 try { item.put("count", workdayCount); }
                 catch (org.json.JSONException ignored) { continue; }
@@ -159,10 +154,8 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         return result;
     }
 
-    /** Recalculate (today, deadline] using the app's rules snapshot and override priority. */
-    private static int workdaysUntil(String isoDate, boolean chinaMode,
-                                     Set<String> holidays, Set<String> workdays,
-                                     Set<String> extraHolidays, Set<String> extraWorkdays) {
+    /** Count dates from the canonical JS workday snapshot; no duplicated holiday rules here. */
+    private static int workdaysUntil(String isoDate, Set<String> workingDates) {
         if (isoDate == null || !isoDate.matches("\\d{4}-\\d{2}-\\d{2}")) return Integer.MIN_VALUE;
         try {
             String[] parts = isoDate.split("-");
@@ -187,18 +180,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
                 String key = String.format(java.util.Locale.US, "%04d-%02d-%02d",
                         cursor.get(Calendar.YEAR), cursor.get(Calendar.MONTH) + 1,
                         cursor.get(Calendar.DAY_OF_MONTH));
-                boolean working;
-                // Match app.js isWorkday(): personal make-up workday > personal holiday
-                // > official make-up workday > official holiday > regular weekday rule.
-                if (extraWorkdays.contains(key)) working = true;
-                else if (extraHolidays.contains(key)) working = false;
-                else if (chinaMode && workdays.contains(key)) working = true;
-                else if (chinaMode && holidays.contains(key)) working = false;
-                else {
-                    int weekday = cursor.get(Calendar.DAY_OF_WEEK);
-                    working = weekday != Calendar.SATURDAY && weekday != Calendar.SUNDAY;
-                }
-                if (working) count++;
+                if (workingDates.contains(key)) count++;
                 cursor.add(Calendar.DAY_OF_MONTH, 1);
             }
             return guard >= 36600 ? Integer.MIN_VALUE : count;
