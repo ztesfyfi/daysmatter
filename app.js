@@ -458,7 +458,7 @@
       // Send a small rolling queue so the native widget can advance to the next event
       // when a date passes, even if the user has not opened the app again.
       const models = sortModels(activeEvents().map((ev) => buildModel(ev, TODAY)), 'soon')
-        .filter((m) => m.dueDate && (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0))
+        .filter((m) => m.dueDate && (m.kind === 'task' ? !m.overdue : m.days >= 0))
         .slice(0, 20)
         .map((m) => ({
           title: m.title,
@@ -538,7 +538,7 @@
 
   function renderHeadline(list) {
     const first = list.find((m) => m.ev.pinned) ||
-      list.find((m) => (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0)) || list[0];
+      list.find((m) => (m.kind === 'task' ? !m.overdue : m.days >= 0)) || list[0];
     const numEl = $('#hlNum');
     const tagEl = $('#hlTag');
     if (!first) {
@@ -551,8 +551,8 @@
       return;
     }
     const isTask = first.kind === 'task';
-    const future = isTask ? first.workdaysLeft >= 0 : first.days >= 0;
-    const n = isTask ? Math.max(0, first.workdaysLeft) : Math.abs(first.days);
+    const future = isTask ? !first.overdue : first.days >= 0;
+    const n = isTask ? (first.overdue ? -first.days : Math.max(0, first.workdaysLeft)) : Math.abs(first.days);
 
     $('#hlTitle').textContent = `${first.title} ${future ? '还有' : '已经'}`;
     $('#hlSub').textContent = isTask ? `截止 ${first.dateText}` : `目标日：${first.dateText}`;
@@ -586,7 +586,9 @@
     if (m.kind === 'anniversary' && m.ordinal != null && m.ordinal >= 0) {
       meta += ` · ${m.ordinal === 0 ? '起点' : '第 ' + m.ordinal + ' 周年'}`;
     }
-    if (isTask && !isArchived) meta += ` · 剩 ${m.workdaysLeft} 个工作日`;
+    if (isTask && !isArchived) meta += m.overdue
+      ? ` · 已逾期 ${-m.days} 天`
+      : ` · 剩 ${m.workdaysLeft} 个工作日`;
 
     const lunarHTML = m.lunarText ? `<span class="dot">·</span><span class="lunar">${esc(m.lunarText)}</span>` : '';
     const sfx = isArchived ? '' : (passed || (isTask && m.workdaysLeft === 0) ? '已经' : '还有');
@@ -608,12 +610,18 @@
       if (!!a.ev.pinned !== !!b.ev.pinned) return a.ev.pinned ? -1 : 1;
       const orderDiff = Number(a.ev.order || 0) - Number(b.ev.order || 0);
       if (orderDiff) return orderDiff;
+      if (mode === 'name') {
+        const nameDiff = a.title.localeCompare(b.title, 'zh-Hans-CN');
+        if (nameDiff) return nameDiff;
+      }
+      if (mode === 'created') {
+        const createdOrder = Number(b.ev.createdAt || 0) - Number(a.ev.createdAt || 0);
+        if (createdOrder) return createdOrder;
+      }
       const createdDiff = Number(a.ev.createdAt || 0) - Number(b.ev.createdAt || 0);
       if (createdDiff) return createdDiff;
       const stableId = String(a.ev.id || '').localeCompare(String(b.ev.id || ''));
       if (stableId) return stableId;
-      if (mode === 'name') return a.title.localeCompare(b.title, 'zh-Hans-CN');
-      if (mode === 'created') return (b.ev.createdAt || 0) - (a.ev.createdAt || 0);
       return a.sort - b.sort;
     });
     return arr;
