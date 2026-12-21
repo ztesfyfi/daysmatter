@@ -1697,14 +1697,24 @@
     });
     $('#btnTestNotify').addEventListener('click', testNotify);
 
-    // 跨天刷新
-    setInterval(() => {
-      const now = startOfDay(new Date());
-      if (now.getTime() !== TODAY.getTime()) { TODAY = now; holidayCache.clear(); render(); }
-    }, 60 * 1000);
+    // 跨天刷新：同步界面、小组件快照与未来原生提醒队列。
+    setInterval(refreshDateState, 60 * 1000);
+  }
+
+  function refreshDateState() {
+    const now = startOfDay(new Date());
+    if (now.getTime() !== TODAY.getTime()) {
+      TODAY = now;
+      holidayCache.clear();
+      render();
+      syncNativeReminders();
+      return true;
+    }
+    return false;
   }
 
   /* ---------------- Android 返回键 ---------------- */
+  window.refreshDateState = refreshDateState;
   window.updateNotifyUI = updateNotifyUI;
   window.syncNativeReminders = syncNativeReminders;
 
