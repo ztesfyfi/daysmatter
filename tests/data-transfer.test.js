@@ -47,8 +47,13 @@ assert.deepEqual(JSON.parse(JSON.stringify(kit.unwrap(legacy))), state);
   await assert.rejects(() => kit.decodeSyncCode('INVALID'), /同步码格式不正确/);
   await assert.rejects(() => kit.decodeSyncCode(oversizedSyncCode), /超过 2 MB/);
   if (typeof CompressionStream !== 'undefined') {
-    const bombEnvelope = kit.makeEnvelope('daysmatter-sync',
-      { events: [{ id: 'bomb', title: 'z'.repeat(2 * 1024 * 1024 + 64) }] }, 2);
+    // Build an oversized but checksummed payload directly: makeEnvelope now
+    // correctly refuses to create payloads that the import path would reject.
+    const bombData = { events: [{ id: 'bomb', title: 'z'.repeat(2 * 1024 * 1024 + 64) }] };
+    const bombEnvelope = {
+      format: 'daysmatter-sync', schemaVersion: 2,
+      data: bombData, checksum: kit.checksum(JSON.stringify(bombData))
+    };
     const bombText = JSON.stringify(bombEnvelope);
     const compressed = await new Response(new Blob([bombText]).stream()
       .pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
