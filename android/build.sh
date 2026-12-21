@@ -35,7 +35,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/assets/www" "$OUT/classes" "$OUT/dex" "$OUT/gen" "$DIST"
 
 echo "[1/7] 复制 Web 资源到 assets/www"
-for f in index.html styles.css app.js lunar.js lunar-data.js; do
+for f in index.html styles.css app.js lunar.js lunar-data.js workday-data.js data-transfer.js security-utils.js storage-utils.js state-utils.js; do
   cp "$WEB/$f" "$OUT/assets/www/"
 done
 
