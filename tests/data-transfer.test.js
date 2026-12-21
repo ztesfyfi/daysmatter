@@ -20,6 +20,9 @@ const kit = context.window.DataTransferKit;
 const state = { events: [{ id: 'one', title: '测试🌙' }], settings: { notificationsEnabled: true }, books: null };
 const envelope = kit.makeEnvelope('daysmatter-backup', state, 2);
 assert.deepEqual(JSON.parse(JSON.stringify(kit.unwrap(envelope))), state);
+assert.throws(() => kit.makeEnvelope('daysmatter-backup', {
+  events: [{ id: 'too-large', title: 'x'.repeat(2 * 1024 * 1024) }]
+}, 2), /超过 2 MB/, 'export must reject payloads that import would reject');
 const corrupted = JSON.parse(JSON.stringify(envelope));
 corrupted.data.events[0].title = '被篡改';
 assert.throws(() => kit.unwrap(corrupted), /完整性校验失败/);
@@ -44,8 +47,13 @@ assert.deepEqual(JSON.parse(JSON.stringify(kit.unwrap(legacy))), state);
   await assert.rejects(() => kit.decodeSyncCode('INVALID'), /同步码格式不正确/);
   await assert.rejects(() => kit.decodeSyncCode(oversizedSyncCode), /超过 2 MB/);
   if (typeof CompressionStream !== 'undefined') {
-    const bombEnvelope = kit.makeEnvelope('daysmatter-sync',
-      { events: [{ id: 'bomb', title: 'z'.repeat(2 * 1024 * 1024 + 64) }] }, 2);
+    // Build an oversized but checksummed payload directly: makeEnvelope now
+    // correctly refuses to create payloads that the import path would reject.
+    const bombData = { events: [{ id: 'bomb', title: 'z'.repeat(2 * 1024 * 1024 + 64) }] };
+    const bombEnvelope = {
+      format: 'daysmatter-sync', schemaVersion: 2,
+      data: bombData, checksum: kit.checksum(JSON.stringify(bombData))
+    };
     const bombText = JSON.stringify(bombEnvelope);
     const compressed = await new Response(new Blob([bombText]).stream()
       .pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
