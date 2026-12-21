@@ -63,6 +63,34 @@
     const stream = new Blob([input]).stream().pipeThrough(new Constructor('gzip'));
     return new Uint8Array(await new Response(stream).arrayBuffer());
   };
+  // Enforce the decompressed limit while reading, not after allocating the full
+  // output buffer. This prevents a tiny gzip sync code from exhausting WebView RAM.
+  const readBounded = async (stream, maxBytes) => {
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        total += part.value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new Error('解压后的备份超过 2 MB 限制');
+        }
+        chunks.push(part.value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const output = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      output.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return output;
+  };
   const encodeSyncCode = async (data) => {
     const envelope = makeEnvelope('daysmatter-sync', data, 2);
     const text = JSON.stringify(envelope);
@@ -81,8 +109,7 @@
       if (typeof DecompressionStream === 'undefined') throw new Error('当前设备不支持解压此同步码，请在较新设备生成普通同步码或使用 JSON 备份');
       const compressedBytes = base64ToBytes(value.slice(5));
       const stream = new Blob([compressedBytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-      const buffer = await new Response(stream).arrayBuffer();
-      if (buffer.byteLength > MAX_PAYLOAD_BYTES) throw new Error('解压后的备份超过 2 MB 限制');
+      const buffer = await readBounded(stream, MAX_PAYLOAD_BYTES);
       const text = new TextDecoder().decode(buffer);
       return unwrap(JSON.parse(text), 'daysmatter-sync');
     }
