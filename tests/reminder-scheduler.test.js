@@ -28,3 +28,9 @@ assert.match(app, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time 
 assert.match(app, /localStorage\.getItem\(storageKey\)/, 'same-day catch-up time must survive WebView restarts');
 assert.match(app, /localStorage\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
 assert.match(app, /reminderTimestamp\(fire, key\)/, 'each reminder identity must use its own stable catch-up timestamp');
+
+const fallbackStart = app.indexOf('function reminderTimestamp(date, reminderKey)');
+const fallbackEnd = app.indexOf('function reminderRequestCode', fallbackStart);
+const fallbackBody = app.slice(fallbackStart, fallbackEnd);
+assert.ok(fallbackBody.indexOf('catch (e)') < fallbackBody.indexOf('sameDayReminderTimes.has(storageKey)'), 'memory cache must be checked after storage read failures');
+assert.match(fallbackBody, /if \(sameDayReminderTimes\.has\(storageKey\)\) return sameDayReminderTimes\.get\(storageKey\)/, 'memory cache must also be reused when reads work but writes fail');
