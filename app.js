@@ -1146,21 +1146,25 @@
   }
 
   function exportData() {
-    const envelope = DataTransferKit.makeEnvelope('daysmatter-backup', state, DATA_SCHEMA_VERSION);
-    const text = JSON.stringify(envelope, null, 2);
-    if (window.AndroidBridge && AndroidBridge.saveText) {
-      AndroidBridge.saveText(`刻度备份-${toISO(TODAY)}.json`, text);
+    try {
+      const envelope = DataTransferKit.makeEnvelope('daysmatter-backup', state, DATA_SCHEMA_VERSION);
+      const text = JSON.stringify(envelope, null, 2);
+      if (window.AndroidBridge && AndroidBridge.saveText) {
+        AndroidBridge.saveText(`刻度备份-${toISO(TODAY)}.json`, text);
+        toast('已导出带完整性校验的备份');
+        return;
+      }
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `刻度备份-${toISO(TODAY)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast('已导出带完整性校验的备份');
-      return;
+    } catch (error) {
+      toast('导出失败：' + error.message);
     }
-    const blob = new Blob([text], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `刻度备份-${toISO(TODAY)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast('已导出带完整性校验的备份');
   }
 
   function mergeImportedState(imported) {
