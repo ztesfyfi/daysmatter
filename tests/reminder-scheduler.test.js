@@ -48,13 +48,15 @@ assert.match(fallbackBody, /if \(sameDayReminderTimes\.has\(storageKey\)\) retur
     const state = { settings: { reminderHour: 9, reminderMinute: 0 } };
     const blockedWriteWindow = { localStorage: { getItem: () => null, setItem: () => { throw new Error('storage quota'); } } };
     const createTimestamp = new Function('state', 'TODAY', 'toISO', 'window', 'sameDayReminderTimes', 'return (' + timestampMatch[0] + ');');
-    const timestamp = createTimestamp(state, day, toISO, blockedWriteWindow, cache);
-    assert.equal(createTimestamp(state, day, toISO, blockedWriteWindow, cache), timestamp, 'repeated syncs must reuse the same timestamp when localStorage writes fail');
+    const getTimestamp = createTimestamp(state, day, toISO, blockedWriteWindow, cache);
+    const timestamp = getTimestamp(day, 'event|due');
+    assert.equal(getTimestamp(day, 'event|due'), timestamp, 'repeated syncs must reuse the same timestamp when localStorage writes fail');
 
     const blockedReadWindow = { localStorage: { getItem: () => { throw new Error('storage unavailable'); }, setItem: () => { throw new Error('storage unavailable'); } } };
     const secondCache = new Map();
-    const secondTimestamp = createTimestamp(state, day, toISO, blockedReadWindow, secondCache);
-    assert.equal(createTimestamp(state, day, toISO, blockedReadWindow, secondCache), secondTimestamp, 'repeated syncs must reuse the same timestamp when localStorage reads fail');
+    const getTimestampWithBlockedRead = createTimestamp(state, day, toISO, blockedReadWindow, secondCache);
+    const secondTimestamp = getTimestampWithBlockedRead(day, 'event|due');
+    assert.equal(getTimestampWithBlockedRead(day, 'event|due'), secondTimestamp, 'repeated syncs must reuse the same timestamp when localStorage reads fail');
   } finally {
     Date.now = originalNow;
   }
