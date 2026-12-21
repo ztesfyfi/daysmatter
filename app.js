@@ -1375,7 +1375,8 @@
       if (exactAlarmButton) exactAlarmButton.hidden = true;
       return;
     }
-    $('#btnExactAlarm').hidden = true;
+    const exactAlarmButton = $('#btnExactAlarm');
+    if (exactAlarmButton) exactAlarmButton.hidden = true;
     const p = Notification.permission;
     el.textContent = p === 'granted' ? '已开启' : p === 'denied' ? '已被浏览器拒绝' : '未开启';
     el.className = 'set-state ' + (p === 'granted' ? 'on' : p === 'denied' ? 'blocked' : '');
@@ -1693,13 +1694,30 @@
   };
 
   /* ---------------- 启动 ---------------- */
-  applyTheme();
-  initFormOptions();
-  bind();
-  render();
-  updateNotifyUI();
-  syncNativeReminders();
-  pushTodayNotifications();
+  try {
+    window.__keduBootStage = 'applyTheme';
+    applyTheme();
+    window.__keduBootStage = 'initFormOptions';
+    initFormOptions();
+    window.__keduBootStage = 'bind';
+    bind();
+    window.__keduBootStage = 'render';
+    render();
+    window.__keduBootStage = 'updateNotifyUI';
+    updateNotifyUI();
+    window.__keduBootStage = 'syncNativeReminders';
+    syncNativeReminders();
+    pushTodayNotifications();
+    window.__keduReady = true;
+    window.__keduBootStage = 'ready';
+  } catch (error) {
+    console.error('刻度启动失败，阶段：' + window.__keduBootStage, error);
+    const box = document.getElementById('keduRuntimeError');
+    if (box) {
+      box.style.display = 'block';
+      box.textContent = '刻度启动失败（' + window.__keduBootStage + '）\\n' + (error && error.stack || error);
+    }
+  }
 
   // 首次使用提示
   let greeted = false;
