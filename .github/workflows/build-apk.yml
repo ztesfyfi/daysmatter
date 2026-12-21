@@ -47,7 +47,7 @@ jobs:
       - name: 校验签名与对齐
         run: |
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          "$SDK/build-tools/35.0.0/apksigner" verify --print-certs dist/kedu-1.0.0.apk | head -5
+          "$SDK/build-tools/35.0.0/apksigner" verify --print-certs dist/kedu-1.0.1.apk | head -5
           "$SDK/build-tools/35.0.0/zipalign" -c -p -v 4 dist/kedu-1.0.0.apk | tail -2
 
       - name: 上传构建产物
