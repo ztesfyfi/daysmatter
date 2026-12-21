@@ -9,6 +9,10 @@ import android.content.Intent;
 import android.os.Build;
 
 public class ReminderReceiver extends BroadcastReceiver {
+    private static final String FIRED_PREFS = "countdown_reminder_fired";
+    private static final String FIRED_PREFIX = "fired:";
+    // Keep one year plus a small margin for delayed delivery and backup restores.
+    private static final long FIRED_RETENTION_MS = 400L * 24L * 60L * 60L * 1000L;
     @Override public void onReceive(Context context, Intent intent) {
         String title = intent.getStringExtra("title");
         String body = intent.getStringExtra("body");
@@ -22,14 +26,30 @@ public class ReminderReceiver extends BroadcastReceiver {
 
     static boolean wasFired(Context context, String key) {
         if (key == null || key.isEmpty()) return false;
-        return context.getSharedPreferences("countdown_reminder_fired", Context.MODE_PRIVATE)
-                .getBoolean("fired:" + key, false);
+        Object value = context.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE)
+                .getAll().get(FIRED_PREFIX + key);
+        // Boolean values are markers written by earlier app versions.
+        if (Boolean.TRUE.equals(value)) return true;
+        if (!(value instanceof Long)) return false;
+        long firedAt = (Long) value;
+        return firedAt > 0L && System.currentTimeMillis() - firedAt <= FIRED_RETENTION_MS;
     }
 
     private static void markFired(Context context, String key) {
         if (key == null || key.isEmpty()) return;
-        context.getSharedPreferences("countdown_reminder_fired", Context.MODE_PRIVATE)
-                .edit().putBoolean("fired:" + key, true).apply();
+        android.content.SharedPreferences prefs = context.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        android.content.SharedPreferences.Editor editor = prefs.edit().putLong(FIRED_PREFIX + key, now);
+        // Delivery keys include event/date identity. Prune timestamped records older
+        // than the retention window so recurring reminders cannot grow storage forever.
+        long cutoff = now - FIRED_RETENTION_MS;
+        for (java.util.Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (entry.getKey().startsWith(FIRED_PREFIX) && entry.getValue() instanceof Long
+                    && (Long) entry.getValue() < cutoff) {
+                editor.remove(entry.getKey());
+            }
+        }
+        editor.apply();
     }
 
     public static boolean showNotification(Context context, String title, String body, int id) {
