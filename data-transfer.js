@@ -17,11 +17,15 @@
   };
   const makeEnvelope = (format, data, schemaVersion) => {
     const payload = JSON.parse(JSON.stringify(data));
+    const serialized = JSON.stringify(payload);
+    // Exports and sync codes must obey the same limit enforced by import.
+    // Otherwise the app could create a backup that it cannot later restore.
+    assertPayloadSize(serialized);
     return {
       format,
       schemaVersion,
       exportedAt: new Date().toISOString(),
-      checksum: checksum(JSON.stringify(payload)),
+      checksum: checksum(serialized),
       data: payload
     };
   };
