@@ -1,7 +1,10 @@
 name: build-apk
 
 on:
-  # APK builds are manual only; source validation does not generate APK artifacts.
+  # Temporary push trigger for the requested signed release build.
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
