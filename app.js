@@ -69,7 +69,7 @@
   let state = load();
   // Keep the last successfully persisted snapshot so failed writes roll back in-memory edits too.
   let lastSavedState = JSON.stringify(state);
-  let ui = { view: 'list', book: 'all', sort: 'soon' };
+  let ui = { view: 'list', book: 'all', sort: 'soon', timelineRange: 'all', timelineCategory: 'all', timelineQuery: '' };
 
   function isValidISODate(value) {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -674,23 +674,51 @@
   }
 
   function renderTimelineView() {
-    const models = activeEvents()
+    const allModels = activeEvents()
       .map((ev) => buildModel(ev, TODAY))
       .filter((model) => model.dueDate instanceof Date && !Number.isNaN(model.dueDate.getTime()))
       .sort((a, b) => a.dueDate - b.dueDate || a.title.localeCompare(b.title, 'zh-Hans-CN'));
 
-    const past = models.filter((model) => model.dueDate < TODAY).length;
-    const today = models.filter((model) => model.dueDate.getTime() === TODAY.getTime()).length;
-    const future = models.length - past - today;
+    const past = allModels.filter((model) => model.dueDate < TODAY).length;
+    const today = allModels.filter((model) => model.dueDate.getTime() === TODAY.getTime()).length;
+    const future = allModels.length - past - today;
     $('#timelineSummary').innerHTML = [
-      '<span><b>' + models.length + '</b> 条记录</span>',
+      '<span><b>' + allModels.length + '</b> 条记录</span>',
       '<span><b>' + past + '</b> 已过去</span>',
       '<span><b>' + today + '</b> 今天</span>',
       '<span><b>' + future + '</b> 即将到来</span>'
     ].join('');
 
+    const categorySelect = $('#timelineCategory');
+    const categories = books().map((book) => book.name);
+    if (!categories.includes(ui.timelineCategory)) ui.timelineCategory = 'all';
+    categorySelect.innerHTML = '<option value="all">全部类别</option>' +
+      categories.map((name) => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join('');
+    categorySelect.value = ui.timelineCategory;
+    if ($('#timelineSearch').value !== ui.timelineQuery) $('#timelineSearch').value = ui.timelineQuery;
+    $$('[data-timeline-range]').forEach((button) => {
+      const selected = button.dataset.timelineRange === ui.timelineRange;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+
+    const query = ui.timelineQuery.trim().toLocaleLowerCase();
+    const models = allModels.filter((model) => {
+      const delta = dayDiff(TODAY, model.dueDate);
+      if (ui.timelineRange === 'past' && delta >= 0) return false;
+      if (ui.timelineRange === 'upcoming' && delta < 0) return false;
+      if (ui.timelineCategory !== 'all' && model.category !== ui.timelineCategory) return false;
+      if (query) {
+        const haystack = [model.title, model.category, model.note, model.lunarText]
+          .join(' ').toLocaleLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+
+    $('#timelineResultCount').textContent = '显示 ' + models.length + ' / ' + allModels.length + ' 条';
     if (!models.length) {
-      $('#timelineList').innerHTML = '<div class="timeline-empty">还没有可显示的日期。<br>新建倒数日或纪念日后，会自动出现在时间轴。</div>';
+      $('#timelineList').innerHTML = '<div class="timeline-empty">没有符合条件的记录。<br>试试切换时间范围、类别或清空搜索词。</div>';
       return;
     }
 
@@ -708,13 +736,16 @@
         const delta = dayDiff(TODAY, model.dueDate);
         const status = delta < 0 ? 'past' : delta === 0 ? 'today' : 'future';
         const statusText = delta < 0 ? '已过去 ' + (-delta) + ' 天' : delta === 0 ? '今天' : '还有 ' + delta + ' 天';
+        const lunarLine = model.lunarText
+          ? '<div class="timeline-event-lunar"><span>农历</span>' + esc(model.lunarText) + '</div>'
+          : '';
         html.push('<div class="timeline-entry ' + status + '"><div class="timeline-date"><b>' +
           model.dueDate.getDate() + '</b><span>' + weekday(model.dueDate) +
           '</span></div><div class="timeline-content"><div class="timeline-event-title">' +
           esc(model.title) + '</div><div class="timeline-event-meta">' + esc(model.category || '其他') +
           ' · ' + esc(model.kind === 'task' ? '工作事务' : model.kind === 'anniversary' ? '纪念日' : '倒数日') +
-          (model.lunarText ? ' · ' + esc(model.lunarText) : '') +
-          '</div><div class="timeline-event-status">' + statusText +
+          ' · ' + esc(fmtCN(model.dueDate)) +
+          '</div>' + lunarLine + '<div class="timeline-event-status">' + statusText +
           (model.kind === 'task' ? ' · ' + model.workdaysLeft + ' 个工作日' : '') +
           '</div></div><button class="timeline-edit" data-id="' + esc(model.id) + '" aria-label="编辑 ' +
           esc(model.title) + '">›</button></div>');
@@ -723,7 +754,6 @@
     }
     $('#timelineList').innerHTML = html.join('');
   }
-
   function renderBooksView() {
     const items = books();
     const all = activeEvents();
@@ -1503,6 +1533,20 @@
     $('#timelineList').addEventListener('click', (e) => {
       const entry = e.target.closest('.timeline-entry');
       if (entry) openEditor(entry.querySelector('.timeline-edit').dataset.id);
+    });
+    $('#timelineFilters').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-timeline-range]');
+      if (!button) return;
+      ui.timelineRange = button.dataset.timelineRange;
+      renderTimelineView();
+    });
+    $('#timelineCategory').addEventListener('change', (e) => {
+      ui.timelineCategory = e.target.value;
+      renderTimelineView();
+    });
+    $('#timelineSearch').addEventListener('input', (e) => {
+      ui.timelineQuery = e.target.value;
+      renderTimelineView();
     });
     $('#dayList').addEventListener('click', (e) => {
       const row = e.target.closest('.day-row');

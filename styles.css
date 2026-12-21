@@ -889,3 +889,41 @@ section[hidden] { display: none !important; }
   background: var(--card); border: 1px dashed var(--line); border-radius: 10px;
 }
 :root[data-theme="dark"] .timeline-entry.past .timeline-date { background: #343D49; color: #AAB3C0; }
+
+
+/* 时间轴筛选与农历信息 */
+.timeline-filters {
+  display: grid; grid-template-columns: auto minmax(92px, .8fr) minmax(120px, 1.2fr);
+  gap: 7px; align-items: center; margin: 0 0 8px;
+}
+.timeline-range {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px;
+  background: var(--card); border: 1px solid var(--line);
+}
+.timeline-range button {
+  border: 0; border-radius: 6px; padding: 7px 9px; background: transparent;
+  color: var(--muted); font-size: 12px; white-space: nowrap;
+}
+.timeline-range button.active { background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+.timeline-filters select, .timeline-filters input {
+  width: 100%; min-width: 0; height: 36px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+  color: var(--ink); font-size: 12px; outline: none;
+}
+.timeline-filters input:focus, .timeline-filters select:focus { border-color: var(--blue); }
+.timeline-result-count { margin: 0 3px 10px; color: var(--faint); font-size: 11px; text-align: right; }
+.timeline-event-lunar {
+  display: flex; align-items: baseline; gap: 5px; margin-top: 3px;
+  color: var(--purple); font-size: 11px; line-height: 1.45;
+}
+.timeline-event-lunar span {
+  flex: none; padding: 1px 4px; border-radius: 4px;
+  background: var(--purple-soft, #EFEDFB); font-size: 9px;
+}
+@media (max-width: 420px) {
+  .timeline-filters { grid-template-columns: 1fr 1fr; }
+  .timeline-range { grid-column: 1 / -1; justify-content: stretch; }
+  .timeline-range button { flex: 1; }
+}
+:root[data-theme="dark"] .timeline-range button.active { background: #2C3D58; }
+:root[data-theme="dark"] .timeline-event-lunar span { background: #302D4A; }

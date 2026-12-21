@@ -20,3 +20,13 @@ assert(css.includes('grid-template-columns: repeat(6, minmax(0, 1fr));'), 'Six b
 assert(css.includes('.timeline-entry'), 'Timeline styles must exist');
 assert(css.includes(':root[data-theme="dark"] .timeline-entry.past'), 'Timeline must support dark mode');
 console.log('Chronological timeline view checks OK');
+
+assert(html.includes('id="timelineCategory"'), 'Timeline must support category filtering');
+assert(html.includes('id="timelineSearch"'), 'Timeline must support searching');
+assert(app.includes("ui.timelineRange === 'past'") && app.includes("ui.timelineRange === 'upcoming'"), 'Timeline must filter past and upcoming entries');
+assert(app.includes("ui.timelineCategory !== 'all'"), 'Timeline must filter by category');
+assert(app.includes("model.lunarText") && app.includes('timeline-event-lunar'), 'Lunar date must be shown on its own line');
+assert(app.includes("$('#timelineSearch').addEventListener('input'"), 'Timeline search must update as the user types');
+console.log('Timeline filters and lunar display checks OK');
+
+assert(app.includes("$$('[data-timeline-range]').forEach"), 'All timeline range controls must update their selected state');
