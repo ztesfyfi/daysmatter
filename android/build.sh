@@ -6,7 +6,7 @@
 # 前置：JDK 17+ 与 Android SDK
 #   sdkmanager "platforms;android-34" "build-tools;34.0.0"
 # 用法：
-#   ./build.sh                    # 输出 ../dist/kedu-1.0.0.apk
+#   ./build.sh                    # 输出 ../dist/kedu-1.0.1.apk
 #   ANDROID_SDK_ROOT=/path ./build.sh
 # ============================================================
 set -euo pipefail
@@ -23,7 +23,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"   # android/
 WEB="$(cd "$HERE/.." && pwd)"           # 仓库根目录（Web 资源所在）
 OUT="$HERE/build"
 DIST="$WEB/dist"
-NAME="${NAME:-kedu-1.0.0.apk}"
+NAME="${NAME:-kedu-1.0.1.apk}"
 
 if [ ! -x "$BT/aapt2" ]; then
   echo "找不到 aapt2：$BT/aapt2" >&2
@@ -35,7 +35,12 @@ rm -rf "$OUT"
 mkdir -p "$OUT/assets/www" "$OUT/classes" "$OUT/dex" "$OUT/gen" "$DIST"
 
 echo "[1/7] 复制 Web 资源到 assets/www"
-for f in index.html styles.css app.js lunar.js lunar-data.js workday-data.js data-transfer.js security-utils.js storage-utils.js state-utils.js; do
+REQUIRED_WEB_ASSETS=(index.html styles.css app.js lunar.js lunar-data.js workday-data.js data-transfer.js security-utils.js storage-utils.js state-utils.js)
+for f in "${REQUIRED_WEB_ASSETS[@]}"; do
+  if [ ! -s "$WEB/$f" ]; then
+    echo "缺少 APK 必需资源：$WEB/$f" >&2
+    exit 1
+  fi
   cp "$WEB/$f" "$OUT/assets/www/"
 done
 
@@ -87,4 +92,19 @@ echo "[7/7] 签名"
 
 "$BT/apksigner" verify --print-certs "$DIST/$NAME" | head -4
 echo
+python3 - "$DIST/$NAME" <<'PY'
+import sys, zipfile
+required = [
+    "index.html", "styles.css", "app.js", "lunar.js", "lunar-data.js",
+    "workday-data.js", "data-transfer.js", "security-utils.js",
+    "storage-utils.js", "state-utils.js",
+]
+with zipfile.ZipFile(sys.argv[1]) as apk:
+    names = set(apk.namelist())
+missing = [f"assets/www/{name}" for name in required if f"assets/www/{name}" not in names]
+if missing:
+    raise SystemExit("APK 缺少必需资源：" + ", ".join(missing))
+print("APK 内置资源完整性检查通过：" + str(len(required)) + " 个文件")
+PY
+
 echo "完成：$DIST/$NAME ($(du -h "$DIST/$NAME" | cut -f1))"
