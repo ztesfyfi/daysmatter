@@ -58,6 +58,14 @@
       <p class="sync-note" id="syncNote">—</p>
     </section>
 
+    <!-- ========== 时间轴 ========== -->
+    <section id="viewTimeline" hidden>
+      <div class="section-title">重要日子时间轴</div>
+      <p class="section-desc">按日期顺序浏览过去与即将到来的重要日子，点击记录可编辑。</p>
+      <div class="timeline-summary" id="timelineSummary"></div>
+      <div class="timeline-list" id="timelineList"></div>
+    </section>
+
     <!-- ========== 倒数本 ========== -->
     <section id="viewBooks" hidden>
       <div class="shelf" id="shelf"></div>
@@ -112,6 +120,10 @@
     <button class="tab-item active" data-view="list">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M7 14h3M7 17h3M14 14h3"/></svg>
       <span>倒数日</span>
+    </button>
+    <button class="tab-item" data-view="timeline">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4v16M5 7h5M5 17h5M10 7l3-3 3 3M10 17l3 3 3-3M16 4v16"/></svg>
+      <span>时间轴</span>
     </button>
     <button class="tab-item" data-view="books">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3Z"/><path d="M5 18a3 3 0 0 1 3-3h11"/></svg>
