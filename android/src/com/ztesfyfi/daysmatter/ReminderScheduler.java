@@ -55,11 +55,29 @@ public final class ReminderScheduler {
 
         // Validate the incoming plan before touching currently scheduled alarms.
         java.util.HashSet<Integer> nextCodes = new java.util.HashSet<>();
+        java.util.HashMap<String, Long> previousTimes = new java.util.HashMap<>();
+        for (int i = 0; i < previous.length(); i++) {
+            JSONObject old = previous.optJSONObject(i);
+            if (old != null) {
+                String oldKey = old.optString("key", "");
+                if (!oldKey.isEmpty()) previousTimes.put(oldKey, old.optLong("at", 0L));
+            }
+        }
         for (int i = 0; i < next.length(); i++) {
             JSONObject item = next.getJSONObject(i);
             int code = item.getInt("requestCode");
             if (!nextCodes.add(code)) throw new IllegalArgumentException("提醒 requestCode 重复：" + code);
             item.getLong("at");
+            // Keep a previously persisted catch-up time while it is still pending.
+            // This prevents frequent app/widget syncs from postponing delivery forever.
+            String itemKey = item.optString("key", "");
+            Long previousAt = previousTimes.get(itemKey);
+            if (!itemKey.isEmpty() && previousAt != null
+                    && previousAt > System.currentTimeMillis()
+                    && item.getLong("at") <= System.currentTimeMillis()
+                    && !ReminderReceiver.wasFired(context, itemKey)) {
+                item.put("at", previousAt);
+            }
         }
 
         JSONArray accepted = new JSONArray();
