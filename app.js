@@ -1298,29 +1298,38 @@
     return at.getTime();
   }
 
-  function reminderRequestCode(id, date) {
-    const value = id + '|' + toISO(date);
-    let hash = 0;
-    for (let i = 0; i < value.length; i++) hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
-    return (hash & 0x7fffffff) || 1;
+  function reminderRequestCode(value) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0) & 0x7fffffff || 1;
   }
 
   function collectNativeReminders() {
     const list = [];
     if (!state.settings.notificationsEnabled) return list;
     const today = startOfDay(new Date());
+    const addOne = (ev, due, fireDate, suffix, phase) => {
+      const fire = startOfDay(fireDate);
+      const key = [ev.id, suffix || '', phase, toISO(due), toISO(fire)].join('|');
+      list.push({
+        key,
+        requestCode: 0,
+        at: reminderTimestamp(fire),
+        title: '刻度 · ' + ev.title,
+        body: ev.kind === 'task'
+          ? (phase === 'due' ? '工作事务今天截止：' : '工作事务截止日：') + fmtCN(due)
+          : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
+      });
+    };
     const add = (ev, due, start, suffix) => {
       if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
       let fire = startOfDay(start);
       if (fire < today) fire = today;
-      list.push({
-        requestCode: reminderRequestCode(ev.id + (suffix || ''), fire),
-        at: reminderTimestamp(fire),
-        title: '刻度 · ' + ev.title,
-        body: ev.kind === 'task'
-          ? '工作事务截止日：' + fmtCN(due)
-          : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
-      });
+      addOne(ev, due, fire, suffix, 'lead');
+      if (toISO(fire) !== toISO(due)) addOne(ev, due, due, suffix, 'due');
     };
 
     for (const ev of activeEvents()) {
@@ -1347,6 +1356,15 @@
           add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'q' + year + quarter);
         }
       }
+    }
+    const usedCodes = new Set();
+    list.sort((a, b) => a.key.localeCompare(b.key));
+    for (const item of list) {
+      let code = reminderRequestCode(item.key);
+      while (usedCodes.has(code)) code = code >= 0x7fffffff ? 1 : code + 1;
+      usedCodes.add(code);
+      item.requestCode = code;
+      delete item.key;
     }
     return list;
   }
