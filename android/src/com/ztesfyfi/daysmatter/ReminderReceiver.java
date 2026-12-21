@@ -10,11 +10,29 @@ import android.os.Build;
 
 public class ReminderReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
-        showNotification(context, intent.getStringExtra("title"), intent.getStringExtra("body"),
-                intent.getIntExtra("notificationId", (int) System.currentTimeMillis()));
+        String title = intent.getStringExtra("title");
+        String body = intent.getStringExtra("body");
+        int id = intent.getIntExtra("notificationId", (int) System.currentTimeMillis());
+        if (showNotification(context, title, body, id)) {
+            // Mark only after NotificationManager accepts the notification. If permission
+            // is missing or notify fails, a later app sync can retry the catch-up alarm.
+            markFired(context, intent.getStringExtra("firedKey"));
+        }
     }
 
-    public static void showNotification(Context context, String title, String body, int id) {
+    static boolean wasFired(Context context, String key) {
+        if (key == null || key.isEmpty()) return false;
+        return context.getSharedPreferences("countdown_reminder_fired", Context.MODE_PRIVATE)
+                .getBoolean("fired:" + key, false);
+    }
+
+    private static void markFired(Context context, String key) {
+        if (key == null || key.isEmpty()) return;
+        context.getSharedPreferences("countdown_reminder_fired", Context.MODE_PRIVATE)
+                .edit().putBoolean("fired:" + key, true).apply();
+    }
+
+    public static boolean showNotification(Context context, String title, String body, int id) {
         ReminderScheduler.ensureChannel(context);
         Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -34,6 +52,15 @@ public class ReminderReceiver extends BroadcastReceiver {
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setAutoCancel(true).setContentIntent(content);
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.notify(id, builder.build());
+        if (nm == null || !nm.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= 33
+                && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        try {
+            nm.notify(id, builder.build());
+            return true;
+        } catch (SecurityException denied) {
+            return false;
+        }
     }
 }
