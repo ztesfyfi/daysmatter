@@ -8,6 +8,24 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<style>
+#keduRuntimeError{display:none;position:fixed;z-index:99999;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));max-height:35vh;overflow:auto;padding:12px;border-radius:10px;background:#8b1e1e;color:#fff;font:13px/1.5 monospace;white-space:pre-wrap;box-shadow:0 4px 20px #0005}
+</style>
+<div id="keduRuntimeError" role="alert"></div>
+<script>
+(function(){
+  function report(label, detail){
+    var box=document.getElementById('keduRuntimeError');
+    if(!box)return;
+    box.style.display='block';
+    box.textContent='刻度运行错误：'+label+'\\n'+String(detail||'未知错误');
+  }
+  window.addEventListener('error',function(e){report(e.message||'脚本加载或执行失败',(e.filename||'')+':'+(e.lineno||0)+'\\n'+(e.error&&e.error.stack||''));},true);
+  window.addEventListener('unhandledrejection',function(e){report('异步任务失败',e.reason&&e.reason.stack||e.reason);});
+  window.__keduBootStage='html-ready';
+})();
+</script>
+
 
 <div class="app">
 
