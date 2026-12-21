@@ -22,3 +22,9 @@ assert.match(manifest, /android\.intent\.action\.MY_PACKAGE_REPLACED/);
 const activity = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/MainActivity.java', 'utf8');
 assert.match(activity, /protected void onResume\(\).*?syncNativeReminders/s, 'returning from exact-alarm settings must resync reminders');
 console.log('Reminder scheduling lifecycle checks passed.');
+
+const app = fs.readFileSync('app.js', 'utf8');
+assert.match(app, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
+assert.match(app, /localStorage\.getItem\(storageKey\)/, 'same-day catch-up time must survive WebView restarts');
+assert.match(app, /localStorage\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
+assert.match(app, /reminderTimestamp\(fire, key\)/, 'each reminder identity must use its own stable catch-up timestamp');
