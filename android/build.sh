@@ -6,7 +6,7 @@
 # 前置：JDK 17+ 与 Android SDK
 #   sdkmanager "platforms;android-34" "build-tools;34.0.0"
 # 用法：
-#   ./build.sh                    # 输出 ../dist/kedu-1.0.2.apk
+#   ./build.sh                    # 输出 ../dist/kedu-1.0.3.apk
 #   ANDROID_SDK_ROOT=/path ./build.sh
 # ============================================================
 set -euo pipefail
