@@ -28,3 +28,5 @@ assert(app.includes("ui.timelineCategory !== 'all'"), 'Timeline must filter by c
 assert(app.includes("model.lunarText") && app.includes('timeline-event-lunar'), 'Lunar date must be shown on its own line');
 assert(app.includes("$('#timelineSearch').addEventListener('input'"), 'Timeline search must update as the user types');
 console.log('Timeline filters and lunar display checks OK');
+
+assert(app.includes("$$('[data-timeline-range]').forEach"), 'All timeline range controls must update their selected state');
