@@ -841,3 +841,51 @@ section[hidden] { display: none !important; }
 :root[data-theme="dark"] .tab-item { color: #8993A2; }
 :root[data-theme="dark"] .tab-item.active { color: var(--blue); }
 :root[data-theme="dark"] .appbar { box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+
+
+/* ---------------- 重要日子时间轴 ---------------- */
+.timeline-summary {
+  display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 2px 16px;
+}
+.timeline-summary span {
+  padding: 6px 10px; border-radius: 8px; background: var(--card);
+  border: 1px solid var(--line); color: var(--muted); font-size: 12px;
+}
+.timeline-summary b { color: var(--ink); font-size: 14px; margin-right: 3px; }
+.timeline-month { margin: 0 0 18px; }
+.timeline-month h3 {
+  position: sticky; top: 58px; z-index: 5; padding: 7px 3px;
+  color: var(--ink-2); font-size: 14px; background: var(--bg);
+}
+.timeline-entries { position: relative; padding-left: 9px; }
+.timeline-entries::before {
+  content: ""; position: absolute; left: 19px; top: 7px; bottom: 7px;
+  width: 2px; background: var(--line);
+}
+.timeline-entry {
+  position: relative; display: flex; align-items: center; gap: 11px;
+  min-height: 76px; margin: 0 0 8px; padding: 10px 9px 10px 0;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+}
+.timeline-date {
+  z-index: 1; flex: 0 0 39px; width: 39px; height: 45px; margin-left: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-radius: 8px; background: var(--blue-soft); color: var(--blue);
+}
+.timeline-date b { font-size: 19px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.timeline-date span { font-size: 10px; }
+.timeline-content { min-width: 0; flex: 1; }
+.timeline-event-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.timeline-event-meta, .timeline-event-status { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.timeline-entry.past .timeline-date { background: #EEF0F3; color: #858B95; }
+.timeline-entry.today { border-color: var(--blue); }
+.timeline-entry.today .timeline-date { background: var(--blue); color: #fff; }
+.timeline-edit {
+  border: 0; background: transparent; color: var(--muted); font-size: 24px;
+  width: 28px; align-self: stretch;
+}
+.timeline-empty {
+  padding: 30px 16px; text-align: center; color: var(--muted);
+  background: var(--card); border: 1px dashed var(--line); border-radius: 10px;
+}
+:root[data-theme="dark"] .timeline-entry.past .timeline-date { background: #343D49; color: #AAB3C0; }
