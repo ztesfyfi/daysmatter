@@ -16,7 +16,9 @@ assert(app.includes("model.dueDate.getFullYear() + '-' + pad(model.dueDate.getMo
 assert(app.includes("const statusText = delta < 0"), 'Timeline must distinguish past, today and future');
 assert(app.includes("$('#timelineList').addEventListener('click'"), 'Timeline entries must open the editor');
 assert(app.includes('esc(model.title)'), 'Timeline titles must be HTML escaped');
-assert(css.includes('grid-template-columns: repeat(6, minmax(0, 1fr));'), 'Six bottom navigation slots must fit timeline and add button');
+assert(css.includes('grid-template-columns: repeat(5, minmax(0, 1fr));'), 'Five bottom navigation slots must fit without a duplicate add button');
+assert(!html.includes('class="tab-fab"'), 'Bottom navigation must not duplicate the top-right add action');
+assert(html.includes('id="btnAddTop"'), 'The top-right add action must remain available');
 assert(css.includes('.timeline-entry'), 'Timeline styles must exist');
 assert(css.includes(':root[data-theme="dark"] .timeline-entry.past'), 'Timeline must support dark mode');
 console.log('Chronological timeline view checks OK');
