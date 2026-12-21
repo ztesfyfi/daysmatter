@@ -472,7 +472,6 @@
       const taskModels = models.filter((item) => item.unit === '工作日' && item.targetDate);
       const maxDateKey = taskModels.reduce((max, item) =>
         item.targetDate > max ? item.targetDate : max, todayKey);
-      const maxYear = Number(maxDateKey.slice(0, 4));
       // 工作日判断只在 JS 核心完成；小组件接收已解析的工作日日期集合，
       // Java 仅负责按集合计数，不再复制节假日优先级/周末规则。
       const workingDates = new Set();
@@ -1303,8 +1302,10 @@
     };
     const add = (ev, due, start, suffix) => {
       if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
-      addFire(ev, due, start, (suffix || '') + ':lead');
-      if (toISO(start) !== toISO(due)) addFire(ev, due, due, (suffix || '') + ':due');
+      const effectiveLeadDate = start < today ? today : startOfDay(start);
+      addFire(ev, due, effectiveLeadDate, (suffix || '') + ':lead');
+      // 提醒起始日已過時会顺延到今天；若到期日也是今天，只保留一条，避免重复响铃。
+      if (toISO(effectiveLeadDate) !== toISO(due)) addFire(ev, due, due, (suffix || '') + ':due');
     };
 
     for (const ev of activeEvents()) {
