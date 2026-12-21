@@ -233,8 +233,8 @@
 
   function lastWorkdayOnOrBefore(date) {
     let d = startOfDay(date);
-    let guard = 0;
-    while (!isWorkday(d) && guard++ < 40) d = addDays(d, -1);
+    // No arbitrary cutoff: long statutory breaks and personal overrides still resolve.
+    while (!isWorkday(d)) d = addDays(d, -1);
     return d;
   }
 
@@ -285,11 +285,11 @@
 
   function nextAnniversary(ev, today) {
     const startYear = ev.startYear || today.getFullYear();
-    let y = today.getFullYear();
-    for (let i = 0; i < 4; i++, y++) {
+    const firstYear = today.getFullYear();
+    const lastYear = ev.calendar === 'lunar' ? LUNAR_MAX : firstYear + 100;
+    for (let y = firstYear; y <= lastYear; y++) {
       const date = ev.calendar === 'lunar' ? lunarOccurrence(ev, y) : solarOccurrence(ev, y);
-      if (!date) continue;
-      if (date >= today) return { date, year: y, ordinal: y - startYear };
+      if (date && date >= today) return { date, year: y, ordinal: y - startYear };
     }
     return null;
   }
@@ -322,13 +322,14 @@
       m.special = isSpecialOrdinal(occ.ordinal);
       m.days = dayDiff(today, occ.date);
       m.dateText = `${fmtCN(occ.date)} · ${weekday(occ.date)}`;
-      const lunar = ev.calendar === 'lunar'
-        ? LunarCN.lunarToSolar(occ.date.getFullYear(), occ.date.getMonth() + 1, occ.date.getDate())
-        : null;
       if (ev.calendar === 'lunar') {
-        m.lunarText = LunarCN.describe(occ.year, ev.month, ev.day, ev.isLeap && LunarCN.leapMonth(occ.year) === ev.month);
-      } else if (lunar) {
-        m.lunarText = LunarCN.describe(lunar.year, lunar.month, lunar.day, lunar.isLeap);
+        m.lunarText = LunarCN.describe(occ.year, ev.month, ev.day,
+          ev.isLeap && LunarCN.leapMonth(occ.year) === ev.month);
+      } else {
+        const lunar = LunarCN.solarToLunar(occ.date.getFullYear(),
+          occ.date.getMonth() + 1, occ.date.getDate());
+        if (lunar) m.lunarText = LunarCN.describe(
+          lunar.year, lunar.month, lunar.day, lunar.isLeap);
       }
       m.startDate = addDays(occ.date, -(ev.leadDays || 0));
       m.leadText = ev.leadDays > 0 ? `提前 ${ev.leadDays} 天提醒` : '当天提醒';
@@ -357,18 +358,20 @@
       }
       m.dueDate = deadline;
       m.days = dayDiff(today, deadline);
-      m.workdaysLeft = workdaysBetween(today, deadline);
+      m.overdue = m.days < 0;
+      m.workdaysLeft = m.overdue ? 0 : workdaysBetween(today, deadline);
       m.daysUnit = '个工作日';
       m.startDate = workdaysBefore(deadline, ev.leadWorkdays || 0);
     }
 
     // 提醒窗口
-    m.active = today >= m.startDate && today <= m.dueDate;
+    m.active = !m.overdue && today >= m.startDate && today <= m.dueDate;
 
     // 大数字
     if (ev.kind === 'task') {
       const left = m.workdaysLeft;
-      if (left === 0) { m.bigText = '今天截止'; m.bigClass = 'today'; }
+      if (m.overdue) { m.bigText = '已逾期 ' + (-m.days) + ' 天'; m.bigClass = 'past'; }
+      else if (left === 0) { m.bigText = '今天截止'; m.bigClass = 'today'; }
       else { m.bigText = String(left); m.bigClass = ''; }
     } else if (m.days === 0) {
       m.bigText = '就是今天'; m.bigClass = 'today';
@@ -379,7 +382,9 @@
     }
 
     // 状态
-    if (ev.kind === 'countdown' && m.days < 0) {
+    if (ev.kind === 'task' && m.overdue) {
+      m.stateText = '已逾期 ' + (-m.days) + ' 天'; m.stateKind = 'done';
+    } else if (ev.kind === 'countdown' && m.days < 0) {
       m.stateText = '已结束'; m.stateKind = 'done';
     } else if (m.days === 0) {
       m.stateText = '今天'; m.stateKind = 'active';
@@ -453,7 +458,7 @@
       // Send a small rolling queue so the native widget can advance to the next event
       // when a date passes, even if the user has not opened the app again.
       const models = sortModels(activeEvents().map((ev) => buildModel(ev, TODAY)), 'soon')
-        .filter((m) => m.dueDate && (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0))
+        .filter((m) => m.dueDate && (m.kind === 'task' ? !m.overdue : m.days >= 0))
         .slice(0, 20)
         .map((m) => ({
           title: m.title,
@@ -467,37 +472,20 @@
       const maxDateKey = taskModels.reduce((max, item) =>
         item.targetDate > max ? item.targetDate : max, todayKey);
       const maxYear = Number(maxDateKey.slice(0, 4));
-      const holidayDates = new Set();
-      const workdayDates = new Set();
-      if (state.settings.workdayMode === 'china') {
-        for (let year = TODAY.getFullYear(); taskModels.length && year <= Math.min(2100, maxYear); year++) {
-          const officialHolidays = typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[year];
-          if (officialHolidays) {
-            officialHolidays.forEach((date) => {
-              if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
-            });
-            const officialWorkdays = WORKDAY_CN.workdays[year];
-            if (officialWorkdays) officialWorkdays.forEach((date) => {
-              if (date >= todayKey && date <= maxDateKey) workdayDates.add(date);
-            });
-          } else {
-            autoHolidays(year).forEach((date) => {
-              if (date >= todayKey && date <= maxDateKey) holidayDates.add(date);
-            });
-          }
+      // JS is the single source of truth for workday rules. Send the resolved
+      // workday calendar to Android; Java only counts the supplied true dates.
+      const workdayDates = [];
+      if (taskModels.length) {
+        let cursor = addDays(TODAY, 1);
+        const end = fromISO(maxDateKey);
+        while (cursor <= end) {
+          if (isWorkday(cursor)) workdayDates.push(toISO(cursor));
+          cursor = addDays(cursor, 1);
         }
       }
-      const extraHolidayDates = (state.settings.extraHolidays || [])
-        .filter((date) => date >= todayKey && date <= maxDateKey);
-      const extraWorkdayDates = (state.settings.extraWorkdays || [])
-        .filter((date) => date >= todayKey && date <= maxDateKey);
       const widgetData = {
         items: models,
-        workdayMode: state.settings.workdayMode || 'china',
-        holidayDates: Array.from(holidayDates).sort(),
-        workdayDates: Array.from(workdayDates).sort(),
-        extraHolidayDates: extraHolidayDates.slice().sort(),
-        extraWorkdayDates: extraWorkdayDates.slice().sort()
+        workdayDates
       };
       window.AndroidBridge.updateWidget(JSON.stringify(widgetData));
     } catch (e) {
@@ -550,7 +538,7 @@
 
   function renderHeadline(list) {
     const first = list.find((m) => m.ev.pinned) ||
-      list.find((m) => (m.kind === 'task' ? m.workdaysLeft >= 0 : m.days >= 0)) || list[0];
+      list.find((m) => (m.kind === 'task' ? !m.overdue : m.days >= 0)) || list[0];
     const numEl = $('#hlNum');
     const tagEl = $('#hlTag');
     if (!first) {
@@ -563,8 +551,8 @@
       return;
     }
     const isTask = first.kind === 'task';
-    const future = isTask ? first.workdaysLeft >= 0 : first.days >= 0;
-    const n = isTask ? Math.max(0, first.workdaysLeft) : Math.abs(first.days);
+    const future = isTask ? !first.overdue : first.days >= 0;
+    const n = isTask ? (first.overdue ? -first.days : Math.max(0, first.workdaysLeft)) : Math.abs(first.days);
 
     $('#hlTitle').textContent = `${first.title} ${future ? '还有' : '已经'}`;
     $('#hlSub').textContent = isTask ? `截止 ${first.dateText}` : `目标日：${first.dateText}`;
@@ -589,16 +577,18 @@
   function rowHTML(m, opts = {}) {
     const isTask = m.kind === 'task';
     const isArchived = !!opts.archived || !!m.ev.archived;
-    const n = isTask ? Math.max(0, m.workdaysLeft || 0) : Math.abs(m.days);
-    const passed = !isTask && m.days < 0;
-    let cls = isArchived ? 'archived' : n === 0 ? 'today' : isTask ? 'task' : passed ? 'past' : 'future';
-    const unit = n === 0 ? '' : isTask ? '工作日' : '天';
+    const passed = isTask ? !!m.overdue : m.days < 0;
+    const n = isTask ? (passed ? -m.days : Math.max(0, m.workdaysLeft || 0)) : Math.abs(m.days);
+    let cls = isArchived ? 'archived' : passed ? 'past' : n === 0 ? 'today' : isTask ? 'task' : 'future';
+    const unit = passed && isTask ? '逾期天' : n === 0 ? '' : isTask ? '工作日' : '天';
 
     let meta = m.dateText;
     if (m.kind === 'anniversary' && m.ordinal != null && m.ordinal >= 0) {
       meta += ` · ${m.ordinal === 0 ? '起点' : '第 ' + m.ordinal + ' 周年'}`;
     }
-    if (isTask && !isArchived) meta += ` · 剩 ${m.workdaysLeft} 个工作日`;
+    if (isTask && !isArchived) meta += m.overdue
+      ? ` · 已逾期 ${-m.days} 天`
+      : ` · 剩 ${m.workdaysLeft} 个工作日`;
 
     const lunarHTML = m.lunarText ? `<span class="dot">·</span><span class="lunar">${esc(m.lunarText)}</span>` : '';
     const sfx = isArchived ? '' : (passed || (isTask && m.workdaysLeft === 0) ? '已经' : '还有');
@@ -620,8 +610,18 @@
       if (!!a.ev.pinned !== !!b.ev.pinned) return a.ev.pinned ? -1 : 1;
       const orderDiff = Number(a.ev.order || 0) - Number(b.ev.order || 0);
       if (orderDiff) return orderDiff;
-      if (mode === 'name') return a.title.localeCompare(b.title, 'zh-Hans-CN');
-      if (mode === 'created') return (b.ev.createdAt || 0) - (a.ev.createdAt || 0);
+      if (mode === 'name') {
+        const nameDiff = a.title.localeCompare(b.title, 'zh-Hans-CN');
+        if (nameDiff) return nameDiff;
+      }
+      if (mode === 'created') {
+        const createdOrder = Number(b.ev.createdAt || 0) - Number(a.ev.createdAt || 0);
+        if (createdOrder) return createdOrder;
+      }
+      const createdDiff = Number(a.ev.createdAt || 0) - Number(b.ev.createdAt || 0);
+      if (createdDiff) return createdDiff;
+      const stableId = String(a.ev.id || '').localeCompare(String(b.ev.id || ''));
+      if (stableId) return stableId;
       return a.sort - b.sort;
     });
     return arr;
@@ -630,7 +630,10 @@
   function moveEvent(id, direction) {
     const ordered = activeEvents().slice().sort((a, b) => {
       if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
-      return Number(a.order || 0) - Number(b.order || 0);
+      const orderDiff = Number(a.order || 0) - Number(b.order || 0);
+      if (orderDiff) return orderDiff;
+      const createdDiff = Number(a.createdAt || 0) - Number(b.createdAt || 0);
+      return createdDiff || String(a.id || '').localeCompare(String(b.id || ''));
     });
     const index = ordered.findIndex((ev) => ev.id === id);
     const target = index + direction;
@@ -641,10 +644,13 @@
       toast('置顶事件与普通事件分区排序，请先调整置顶状态');
       return;
     }
-    const value = current.order;
-    current.order = other.order;
-    other.order = value;
-    if (!save()) { render(); return; }
+    const partition = ordered.filter((ev) => !!ev.pinned === !!current.pinned);
+    const localIndex = partition.findIndex((ev) => ev.id === id);
+    const localTarget = localIndex + direction;
+    if (localTarget < 0 || localTarget >= partition.length) return;
+    [partition[localIndex], partition[localTarget]] = [partition[localTarget], partition[localIndex]];
+    partition.forEach((ev, i) => { ev.order = i; });
+    if (!save()) { render(); return;}
     render();
     openEditor(id);
   }
@@ -1283,29 +1289,38 @@
     return at.getTime();
   }
 
-  function reminderRequestCode(id, date) {
-    const value = id + '|' + toISO(date);
-    let hash = 0;
-    for (let i = 0; i < value.length; i++) hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
-    return (hash & 0x7fffffff) || 1;
+  function reminderRequestCode(value) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0) & 0x7fffffff || 1;
   }
 
   function collectNativeReminders() {
     const list = [];
     if (!state.settings.notificationsEnabled) return list;
     const today = startOfDay(new Date());
+    const addOne = (ev, due, fireDate, suffix, phase) => {
+      const fire = startOfDay(fireDate);
+      const key = [ev.id, suffix || '', phase, toISO(due), toISO(fire)].join('|');
+      list.push({
+        key,
+        requestCode: 0,
+        at: reminderTimestamp(fire),
+        title: '刻度 · ' + ev.title,
+        body: ev.kind === 'task'
+          ? (phase === 'due' ? '工作事务今天截止：' : '工作事务截止日：') + fmtCN(due)
+          : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
+      });
+    };
     const add = (ev, due, start, suffix) => {
       if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
       let fire = startOfDay(start);
       if (fire < today) fire = today;
-      list.push({
-        requestCode: reminderRequestCode(ev.id + (suffix || ''), fire),
-        at: reminderTimestamp(fire),
-        title: '刻度 · ' + ev.title,
-        body: ev.kind === 'task'
-          ? '工作事务截止日：' + fmtCN(due)
-          : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
-      });
+      addOne(ev, due, fire, suffix, 'lead');
+      if (toISO(fire) !== toISO(due)) addOne(ev, due, due, suffix, 'due');
     };
 
     for (const ev of activeEvents()) {
@@ -1332,6 +1347,15 @@
           add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'q' + year + quarter);
         }
       }
+    }
+    const usedCodes = new Set();
+    list.sort((a, b) => a.key.localeCompare(b.key));
+    for (const item of list) {
+      let code = reminderRequestCode(item.key);
+      while (usedCodes.has(code)) code = code >= 0x7fffffff ? 1 : code + 1;
+      usedCodes.add(code);
+      item.requestCode = code;
+      delete item.key;
     }
     return list;
   }
@@ -1673,14 +1697,24 @@
     });
     $('#btnTestNotify').addEventListener('click', testNotify);
 
-    // 跨天刷新
-    setInterval(() => {
-      const now = startOfDay(new Date());
-      if (now.getTime() !== TODAY.getTime()) { TODAY = now; holidayCache.clear(); render(); }
-    }, 60 * 1000);
+    // 跨天刷新：同步界面、小组件快照与未来原生提醒队列。
+    setInterval(refreshDateState, 60 * 1000);
+  }
+
+  function refreshDateState() {
+    const now = startOfDay(new Date());
+    if (now.getTime() !== TODAY.getTime()) {
+      TODAY = now;
+      holidayCache.clear();
+      render();
+      syncNativeReminders();
+      return true;
+    }
+    return false;
   }
 
   /* ---------------- Android 返回键 ---------------- */
+  window.refreshDateState = refreshDateState;
   window.updateNotifyUI = updateNotifyUI;
   window.syncNativeReminders = syncNativeReminders;
 
