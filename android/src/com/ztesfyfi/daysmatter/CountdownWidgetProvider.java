@@ -27,7 +27,7 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
     protected int visibleItems() { return 3; }
 
     public static void updateAll(Context context, String json) {
-        if (json == null || json.length() > 131072) return;
+        if (json == null || json.length() > 524288) return;
         try {
             JSONObject parsed = new JSONObject(json);
             JSONArray items = parsed.optJSONArray("items");
