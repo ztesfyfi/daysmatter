@@ -695,7 +695,7 @@
     categorySelect.innerHTML = '<option value="all">全部类别</option>' +
       categories.map((name) => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join('');
     categorySelect.value = ui.timelineCategory;
-    $('#timelineSearch').value = ui.timelineQuery;
+    if ($('#timelineSearch').value !== ui.timelineQuery) $('#timelineSearch').value = ui.timelineQuery;
     $('[data-timeline-range]').forEach((button) => {
       const selected = button.dataset.timelineRange === ui.timelineRange;
       button.classList.toggle('active', selected);
