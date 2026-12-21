@@ -38,6 +38,7 @@ jobs:
           node tests/storage-utils.test.js
           node tests/state-utils.test.js
           node tests/reminder-scheduler.test.js
+          node tests/date-reliability.test.js
           node tests/home-widget.test.js
           node tests/timeline.test.js
           node tests/data-transfer.test.js
