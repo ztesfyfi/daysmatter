@@ -404,7 +404,7 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
-  const VIEW_TITLE = { list: '倒数日', books: '倒数本', reminders: '提醒', archive: '归档与隐藏' };
+  const VIEW_TITLE = { list: '倒数日', timeline: '时间轴', books: '倒数本', reminders: '提醒', archive: '归档与隐藏' };
 
   const BOOK_PALETTE = [
     { color: 'linear-gradient(160deg,#F2A0BC,#C25E86)', tint: '#FBEDF2' },
@@ -439,6 +439,7 @@
   function render() {
     renderAppbar();
     renderList();
+    renderTimelineView();
     renderBooksView();
     renderRemindersView();
     renderArchiveView();
@@ -670,6 +671,57 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
       </span>
     </button>`;
+  }
+
+  function renderTimelineView() {
+    const models = activeEvents()
+      .map((ev) => buildModel(ev, TODAY))
+      .filter((model) => model.dueDate instanceof Date && !Number.isNaN(model.dueDate.getTime()))
+      .sort((a, b) => a.dueDate - b.dueDate || a.title.localeCompare(b.title, 'zh-Hans-CN'));
+
+    const past = models.filter((model) => model.dueDate < TODAY).length;
+    const today = models.filter((model) => model.dueDate.getTime() === TODAY.getTime()).length;
+    const future = models.length - past - today;
+    $('#timelineSummary').innerHTML = [
+      '<span><b>' + models.length + '</b> 条记录</span>',
+      '<span><b>' + past + '</b> 已过去</span>',
+      '<span><b>' + today + '</b> 今天</span>',
+      '<span><b>' + future + '</b> 即将到来</span>'
+    ].join('');
+
+    if (!models.length) {
+      $('#timelineList').innerHTML = '<div class="timeline-empty">还没有可显示的日期。<br>新建倒数日或纪念日后，会自动出现在时间轴。</div>';
+      return;
+    }
+
+    const groups = new Map();
+    for (const model of models) {
+      const key = model.dueDate.getFullYear() + '-' + pad(model.dueDate.getMonth() + 1);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(model);
+    }
+    const html = [];
+    for (const [key, items] of groups) {
+      const [year, month] = key.split('-').map(Number);
+      html.push('<section class="timeline-month"><h3>' + year + '年' + month + '月</h3><div class="timeline-entries">');
+      for (const model of items) {
+        const delta = dayDiff(TODAY, model.dueDate);
+        const status = delta < 0 ? 'past' : delta === 0 ? 'today' : 'future';
+        const statusText = delta < 0 ? '已过去 ' + (-delta) + ' 天' : delta === 0 ? '今天' : '还有 ' + delta + ' 天';
+        html.push('<div class="timeline-entry ' + status + '"><div class="timeline-date"><b>' +
+          model.dueDate.getDate() + '</b><span>' + weekday(model.dueDate) +
+          '</span></div><div class="timeline-content"><div class="timeline-event-title">' +
+          esc(model.title) + '</div><div class="timeline-event-meta">' + esc(model.category || '其他') +
+          ' · ' + esc(model.kind === 'task' ? '工作事务' : model.kind === 'anniversary' ? '纪念日' : '倒数日') +
+          (model.lunarText ? ' · ' + esc(model.lunarText) : '') +
+          '</div><div class="timeline-event-status">' + statusText +
+          (model.kind === 'task' ? ' · ' + model.workdaysLeft + ' 个工作日' : '') +
+          '</div></div><button class="timeline-edit" data-id="' + esc(model.id) + '" aria-label="编辑 ' +
+          esc(model.title) + '">›</button></div>');
+      }
+      html.push('</div></section>');
+    }
+    $('#timelineList').innerHTML = html.join('');
   }
 
   function renderBooksView() {
@@ -1448,6 +1500,10 @@
       render();
     });
 
+    $('#timelineList').addEventListener('click', (e) => {
+      const entry = e.target.closest('.timeline-entry');
+      if (entry) openEditor(entry.querySelector('.timeline-edit').dataset.id);
+    });
     $('#dayList').addEventListener('click', (e) => {
       const row = e.target.closest('.day-row');
       if (row) openEditor(row.dataset.id);
