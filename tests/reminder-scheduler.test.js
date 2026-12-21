@@ -70,3 +70,6 @@ assert.match(receiver, /static boolean wasFired/);
 assert.match(receiver, /markFired\(context, intent\.getStringExtra\("firedKey"\)\)/, "a reminder is marked fired only after notification succeeds");
 assert.match(receiver, /nm\.areNotificationsEnabled\(\)/, "blocked notifications must not be marked as delivered");
 assert.match(receiver, /POST_NOTIFICATIONS/, "Android 13 notification permission must be checked before marking delivery");
+
+assert.match(source, /previousTimes\.put\(oldKey, old\.optLong\("at", 0L\)\)/, "the last accepted catch-up alarm time must be persisted by stable reminder key");
+assert.match(source, /previousAt > System\.currentTimeMillis\(\)[\s\S]*?item\.put\("at", previousAt\)/, "frequent syncs must preserve a still-pending catch-up time instead of postponing it");
