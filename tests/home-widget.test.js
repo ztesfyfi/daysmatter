@@ -16,26 +16,30 @@ assert(provider.includes('new CountdownWidget2x2Provider()'));
 assert(provider.includes('new CountdownWidget2x4Provider()'));
 assert(provider.includes('new CountdownWidget2x5Provider()'));
 assert(provider.includes('targetDate'));
-assert(provider.includes('workdaysUntil('), 'Widget must recalculate workday countdowns natively');
-assert(provider.includes('holidayDates'));
-assert(provider.includes('workdayDates'));
-assert(provider.includes('extraHolidayDates'));
-assert(provider.includes('extraWorkdayDates'));
-assert(provider.includes('extraWorkdays.contains(key)'));
-assert(provider.includes('extraHolidays.contains(key)'));
-assert(provider.includes('chinaMode && workdays.contains(key)'));
+assert(provider.includes('workdaysUntil('), 'Widget must count workdays from the supplied snapshot');
+assert(provider.includes('workingDates'), 'Widget must consume canonical working-date snapshot');
+assert(!provider.includes('holidayDates') && !provider.includes('extraWorkdays.contains(key)'), 'Widget must not duplicate holiday rule logic');
+
+
+
+
+
+
+
 assert(provider.includes('json.length() > 131072'));
 assert(provider.includes('Intent.ACTION_DATE_CHANGED'), 'Widget must refresh at local date changes');
 assert(manifest.includes('android.intent.action.DATE_CHANGED'));
 assert(activity.includes('CountdownWidgetProvider.updateAll(MainActivity.this, json)'));
 assert(app.includes('function syncHomeWidget()'));
+assert(app.includes('if (isWorkday(d)) workingDates.add(toISO(d))'), 'JS is the single source of workday decisions');
+assert(app.includes('workingDates: Array.from(workingDates).sort()'));
 assert(app.includes('window.AndroidBridge.updateWidget(JSON.stringify(widgetData))'));
-assert(app.includes('holidayDates: Array.from(holidayDates).sort()'));
-assert(app.includes('workdayDates: Array.from(workdayDates).sort()'));
-assert(app.includes('extraHolidayDates: extraHolidayDates.slice().sort()'));
-assert(app.includes('extraWorkdayDates: extraWorkdayDates.slice().sort()'));
-assert(app.includes('WORKDAY_CN.workdays[year]'), 'Widget snapshot must include official make-up workdays');
-assert(app.includes("state.settings.workdayMode || 'china'"));
+
+
+
+
+
+
 assert(app.includes('.slice(0, 20)'));
 
 const variants = [
