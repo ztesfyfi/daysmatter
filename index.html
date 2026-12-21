@@ -63,6 +63,18 @@
       <div class="section-title">重要日子时间轴</div>
       <p class="section-desc">按日期顺序浏览过去与即将到来的重要日子，点击记录可编辑。</p>
       <div class="timeline-summary" id="timelineSummary"></div>
+      <div class="timeline-filters" id="timelineFilters">
+        <div class="timeline-range" role="group" aria-label="时间范围">
+          <button type="button" data-timeline-range="all" class="active" aria-pressed="true">全部</button>
+          <button type="button" data-timeline-range="upcoming" aria-pressed="false">未来</button>
+          <button type="button" data-timeline-range="past" aria-pressed="false">过去</button>
+        </div>
+        <select id="timelineCategory" aria-label="按类别筛选">
+          <option value="all">全部类别</option>
+        </select>
+        <input id="timelineSearch" type="search" placeholder="搜索标题、备注或农历日期" aria-label="搜索时间轴">
+      </div>
+      <div class="timeline-result-count" id="timelineResultCount" aria-live="polite"></div>
       <div class="timeline-list" id="timelineList"></div>
     </section>
 
