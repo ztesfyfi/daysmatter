@@ -453,7 +453,7 @@ public class MainActivity extends Activity {
             web.postDelayed(new Runnable() {
                 @Override public void run() {
                     if (web != null) web.evaluateJavascript(
-                            "try{if(window.updateNotifyUI)updateNotifyUI();if(window.syncNativeReminders)syncNativeReminders()}catch(e){}",
+                            "try{if(window.refreshDateState)refreshDateState();if(window.updateNotifyUI)updateNotifyUI();if(window.syncNativeReminders)syncNativeReminders()}catch(e){}",
                             null);
                 }
             }, 350);
