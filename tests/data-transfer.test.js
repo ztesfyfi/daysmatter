@@ -20,6 +20,9 @@ const kit = context.window.DataTransferKit;
 const state = { events: [{ id: 'one', title: '测试🌙' }], settings: { notificationsEnabled: true }, books: null };
 const envelope = kit.makeEnvelope('daysmatter-backup', state, 2);
 assert.deepEqual(JSON.parse(JSON.stringify(kit.unwrap(envelope))), state);
+assert.throws(() => kit.makeEnvelope('daysmatter-backup', {
+  events: [{ id: 'too-large', title: 'x'.repeat(2 * 1024 * 1024) }]
+}, 2), /超过 2 MB/, 'export must reject payloads that import would reject');
 const corrupted = JSON.parse(JSON.stringify(envelope));
 corrupted.data.events[0].title = '被篡改';
 assert.throws(() => kit.unwrap(corrupted), /完整性校验失败/);
