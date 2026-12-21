@@ -1361,7 +1361,8 @@
       $('#btnRequestNotify').hidden = granted;
       $('#btnRequestNotify').textContent = '开启通知权限';
       $('#btnTestNotify').hidden = !granted || !enabled;
-      $('#btnExactAlarm').hidden = exact;
+      const exactAlarmButton = $('#btnExactAlarm');
+      if (exactAlarmButton) exactAlarmButton.hidden = exact;
       return;
     }
     if (!notifySupported()) {
@@ -1370,7 +1371,8 @@
       if (tool) tool.textContent = '通知不可用';
       $('#btnRequestNotify').hidden = true;
       $('#btnTestNotify').hidden = true;
-      $('#btnExactAlarm').hidden = true;
+      const exactAlarmButton = $('#btnExactAlarm');
+      if (exactAlarmButton) exactAlarmButton.hidden = true;
       return;
     }
     $('#btnExactAlarm').hidden = true;
@@ -1664,7 +1666,8 @@
       render(); closeModal(settingsModal); toast('已清空');
     });
     $('#btnRequestNotify').addEventListener('click', requestNotify);
-    $('#btnExactAlarm').addEventListener('click', () => {
+    const exactAlarmButton = $('#btnExactAlarm');
+    if (exactAlarmButton) exactAlarmButton.addEventListener('click', () => {
       if (IS_APP && AndroidBridge.requestExactAlarmAccess) AndroidBridge.requestExactAlarmAccess();
     });
     $('#btnTestNotify').addEventListener('click', testNotify);
