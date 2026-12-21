@@ -73,3 +73,9 @@ assert.match(receiver, /POST_NOTIFICATIONS/, "Android 13 notification permission
 
 assert.match(source, /previousTimes\.put\(oldKey, old\.optLong\("at", 0L\)\)/, "the last accepted catch-up alarm time must be persisted by stable reminder key");
 assert.match(source, /previousAt > System\.currentTimeMillis\(\)[\s\S]*?item\.put\("at", previousAt\)/, "frequent syncs must preserve a still-pending catch-up time instead of postponing it");
+
+assert.match(receiver, /FIRED_RETENTION_MS = 400L \* 24L \* 60L \* 60L \* 1000L/, 'fired reminder markers must have a bounded retention window');
+assert.match(receiver, /putLong\(FIRED_PREFIX \+ key, now\)/, 'new fired markers must retain their delivery timestamp');
+assert.match(receiver, /prefs\.getAll\(\)\.entrySet\(\)/, 'old timestamped delivery markers must be enumerated for pruning');
+assert.match(receiver, /editor\.remove\(entry\.getKey\(\)\)/, 'expired delivery markers must be deleted');
+assert.match(receiver, /Boolean\.TRUE\.equals\(value\)/, 'legacy boolean markers must remain compatible after upgrade');
