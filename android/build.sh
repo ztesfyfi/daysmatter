@@ -23,7 +23,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"   # android/
 WEB="$(cd "$HERE/.." && pwd)"           # 仓库根目录（Web 资源所在）
 OUT="$HERE/build"
 DIST="$WEB/dist"
-NAME="${NAME:-kedu-1.0.1.apk}"
+NAME="${NAME:-kedu-1.0.2.apk}"
 
 if [ ! -x "$BT/aapt2" ]; then
   echo "找不到 aapt2：$BT/aapt2" >&2
