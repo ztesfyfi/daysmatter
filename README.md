@@ -26,11 +26,11 @@
 
 ## 下载安装
 
-[**⬇️ 下载 APK（v1.0.2）**](https://github.com/ztesfyfi/daysmatter/releases/download/v1.0.0/kedu-1.0.2.apk) · 校验值见 [SHA256SUMS.txt](https://github.com/ztesfyfi/daysmatter/releases/download/v1.0.0/SHA256SUMS.txt)
+[**⬇️ 下载 APK（v1.0.0）**](https://github.com/ztesfyfi/daysmatter/releases/download/v1.0.0/kedu-1.0.0.apk) · 校验值见 [SHA256SUMS.txt](https://github.com/ztesfyfi/daysmatter/releases/download/v1.0.0/SHA256SUMS.txt)
 
 - 所有版本在 [Releases](https://github.com/ztesfyfi/daysmatter/releases) 里；APK 工作流改为手动触发，源码验证 CI 不生成 APK
 - 仓库内也保留一份：[`dist/kedu-1.0.0.apk`](dist/kedu-1.0.0.apk)
-- 支持 Android 7.0（API 24）及以上；包名 `com.ztesfyfi.daysmatter`，版本 1.0.2，约 64 KB
+- 支持 Android 7.0（API 24）及以上；包名 `com.ztesfyfi.daysmatter`，当前源码版本 1.0.2；最新已发布 APK 为 1.0.0（约 63 KB）
 - 首次安装需在系统里允许「安装未知来源应用」
 
 ## 自己构建 APK
