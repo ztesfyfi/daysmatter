@@ -39,6 +39,10 @@ jobs:
           test -f "$SDK/platforms/android-34/android.jar" || { echo "缺少 android.jar (platforms;android-34)"; exit 1; }
 
       - name: 构建
+        env:
+          KEDU_KEYSTORE_BASE64: ${{ secrets.KEDU_KEYSTORE_BASE64 }}
+          KEDU_KEYSTORE_PASSWORD: ${{ secrets.KEDU_KEYSTORE_PASSWORD }}
+          KEDU_KEY_ALIAS: ${{ secrets.KEDU_KEY_ALIAS }}
         run: |
           chmod +x android/build.sh
           BT_VER=35.0.0 PLATFORM=android-34 ./android/build.sh
