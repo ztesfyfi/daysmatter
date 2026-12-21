@@ -520,7 +520,7 @@ section[hidden] { display: none !important; }
   backdrop-filter: blur(12px);
   border-top: 1px solid #E7E8EB;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
   padding-bottom: env(safe-area-inset-bottom);
   z-index: 30;
