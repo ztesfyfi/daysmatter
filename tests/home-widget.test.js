@@ -44,6 +44,12 @@ for (const variant of variants) {
   const metadata = fs.readFileSync('android/res/xml/countdown_widget_' + variant.size + '_info.xml', 'utf8');
   const layout = fs.readFileSync('android/res/layout/widget_countdown_' + variant.size + '.xml', 'utf8');
   assert(manifest.includes(className), 'Missing manifest receiver ' + className);
+  const receiverStart = manifest.indexOf('android:name="com.ztesfyfi.daysmatter.' + className + '"');
+  const receiverEnd = manifest.indexOf('</receiver>', receiverStart);
+  const receiverBlock = manifest.slice(receiverStart, receiverEnd);
+  for (const action of ['android.intent.action.DATE_CHANGED', 'android.intent.action.TIME_SET', 'android.intent.action.TIMEZONE_CHANGED']) {
+    assert(receiverBlock.includes(action), className + ' must receive ' + action);
+  }
   assert(manifest.includes('@xml/countdown_widget_' + variant.size + '_info'));
   assert(java.includes('visibleItems() { return ' + variant.items + '; }'));
   assert(metadata.includes('android:minWidth="110dp"'));
