@@ -33,7 +33,17 @@ SIGNING_TMP="$(mktemp -d)"
 chmod 700 "$SIGNING_TMP"
 trap 'rm -rf "$SIGNING_TMP"' EXIT
 SIGNING_KEYSTORE_FILE="$SIGNING_TMP/release.jks"
-printf '%s' "$KEDU_KEYSTORE_BASE64" | base64 --decode > "$SIGNING_KEYSTORE_FILE"
+python3 - "$SIGNING_KEYSTORE_FILE" <<'PY'
+import base64
+import os
+import pathlib
+import sys
+
+payload = base64.b64decode(os.environ["KEDU_KEYSTORE_BASE64"], validate=True)
+if not payload:
+    raise SystemExit("签名密钥内容为空")
+pathlib.Path(sys.argv[1]).write_bytes(payload)
+PY
 chmod 600 "$SIGNING_KEYSTORE_FILE"
 test -s "$SIGNING_KEYSTORE_FILE" || { echo "签名密钥解码失败" >&2; exit 1; }
 
