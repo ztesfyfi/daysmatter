@@ -23,9 +23,26 @@ const { chromium } = require('playwright');
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
     const pageErrors = [];
-    page.on('pageerror', error => pageErrors.push(error.message));
+    const consoleErrors = [];
+    const failedRequests = [];
+    page.on('pageerror', error => pageErrors.push(error.stack || error.message));
+    page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+    page.on('requestfailed', request => failedRequests.push(request.url() + ': ' + request.failure()?.errorText));
     await page.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__keduReady === true, null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__keduReady === true
+      || (document.querySelector('#keduRuntimeError')
+        && getComputedStyle(document.querySelector('#keduRuntimeError')).display !== 'none'),
+      null, { timeout: 10000 }).catch(() => {});
+    const startup = await page.evaluate(() => ({
+      ready: window.__keduReady === true,
+      bootStage: window.__keduBootStage || null,
+      title: document.title,
+      url: location.href,
+      runtimeError: document.querySelector('#keduRuntimeError')?.innerText || null,
+      scripts: Array.from(document.scripts).map(script => ({ src: script.src, loaded: !!script.src }))
+    }));
+    assert.equal(startup.ready, true,
+      'app did not finish startup: ' + JSON.stringify({ startup, pageErrors, consoleErrors, failedRequests }));
     assert.equal(await page.locator('#keduRuntimeError').isVisible(), false, 'runtime error panel should stay hidden');
 
     // Exercise all primary navigation destinations.
@@ -51,7 +68,12 @@ const { chromium } = require('playwright');
       'saved countdown should appear in the list');
 
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => window.__keduReady === true, null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__keduReady === true
+      || (document.querySelector('#keduRuntimeError')
+        && getComputedStyle(document.querySelector('#keduRuntimeError')).display !== 'none'),
+      null, { timeout: 10000 }).catch(() => {});
+    assert.equal(await page.evaluate(() => window.__keduReady === true), true,
+      'app did not finish startup after reload: ' + JSON.stringify({ pageErrors, consoleErrors, failedRequests }));
     assert.match(await page.locator('#dayList').innerText(), /自动化交互验证/,
       'saved countdown should persist after reload');
     assert.deepEqual(pageErrors, [], 'page should not emit uncaught JavaScript errors');
