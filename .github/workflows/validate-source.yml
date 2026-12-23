@@ -2,7 +2,7 @@ name: validate-source
 
 on:
   push:
-    branches: [main, develop/android-2.0]
+    branches: [main, develop/android-2.0, 'test/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
