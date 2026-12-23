@@ -17,10 +17,14 @@ public class ReminderReceiver extends BroadcastReceiver {
         String title = intent.getStringExtra("title");
         String body = intent.getStringExtra("body");
         int id = intent.getIntExtra("notificationId", (int) System.currentTimeMillis());
+        String firedKey = intent.getStringExtra("firedKey");
+        // Exact and backup inexact alarms share one delivery identity. Whichever
+        // notification succeeds first wins; the other alarm must not post a duplicate.
+        if (wasFired(context, firedKey)) return;
         if (showNotification(context, title, body, id)) {
             // Mark only after NotificationManager accepts the notification. If permission
             // is missing or notify fails, a later app sync can retry the catch-up alarm.
-            markFired(context, intent.getStringExtra("firedKey"));
+            markFired(context, firedKey);
         }
     }
 
