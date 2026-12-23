@@ -8,6 +8,10 @@ on:
     branches: [main]
     paths:
       - .github/workflows/build-apk.yml
+      - app.js
+      - styles.css
+      - index.html
+      - android/**
 
 permissions:
   contents: write

@@ -88,7 +88,7 @@ CI 源码验证只执行语法、测试、Manifest 与 Java 编译，不生成 A
 
 **工作日规则分层处理。** 官方模式内置国务院办公厅公布的 2023—2027 年放假区间与调休补班日期，准确覆盖已公布年份；2028 年及以后暂使用节日推算作为参考。用户可切换「仅周末双休 / 中国官方节假日 / 自定义日期」，并通过额外休息日、补班日覆盖默认规则。补班日优先级最高。
 
-**Android 容器用虚拟 https 源。** 不是 `file:///android_asset`，而是把 assets 映射到 `https://appassets.local/`，页面处于安全上下文，localStorage 稳定可用，也避开了 `file://` 的各种限制。物理返回键先关弹窗再退视图，最后才退出应用；导出备份走原生桥写入系统「下载」目录。
+**Android 容器用虚拟 https 源。** 不是 `file:///android_asset`，而是把 assets 映射到 `https://appassets.local/`，页面处于安全上下文，避开了 `file://` 的各种限制。Android 正式应用的业务数据以 App 私有 SharedPreferences 为准；升级时从旧版 WebView localStorage 迁移一次。物理返回键先关弹窗再退视图，最后才退出应用；导出备份走原生桥写入系统「下载」目录。
 
 ## 已知限制
 

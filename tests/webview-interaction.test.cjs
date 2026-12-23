@@ -53,6 +53,27 @@ const { chromium } = require('playwright');
         'navigation should show ' + view);
     }
 
+    // The colored day-count block must center its number/unit vertically.
+    const initialRows = page.locator('#dayList .day-row');
+    assert.ok(await initialRows.count() >= 2, 'seed data should provide rows for reorder testing');
+    assert.equal(await initialRows.first().locator('.row-block').evaluate(el => getComputedStyle(el).alignItems),
+      'center', 'day count text should be vertically centered inside its colored block');
+
+    // Long-press the first row and drop it after the second row.
+    const beforeDrag = await page.locator('#dayList .day-row').evaluateAll(rows => rows.map(row => row.dataset.id));
+    const firstBox = await page.locator('#dayList .day-row').nth(0).boundingBox();
+    const secondBox = await page.locator('#dayList .day-row').nth(1).boundingBox();
+    await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(450);
+    await page.mouse.move(secondBox.x + secondBox.width / 2,
+      secondBox.y + secondBox.height * 0.8, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    const afterDrag = await page.locator('#dayList .day-row').evaluateAll(rows => rows.map(row => row.dataset.id));
+    assert.notDeepEqual(afterDrag, beforeDrag, 'long-press drag should change the visible row order');
+    assert.equal(afterDrag[1], beforeDrag[0], 'dropping on the lower half of a row should move the dragged item after it');
+
     // Create a real countdown, then verify it survives a full page reload.
     await page.locator('#btnAddTop').click();
     assert.equal(await page.locator('#editModal').isVisible(), true, 'top add button should open editor');

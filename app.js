@@ -1,6 +1,6 @@
 /* ============================================================
    刻度 · 倒数日与纪念日
-   原生 JS，无构建、无依赖，数据存 localStorage
+   原生 JS，无构建、无依赖；Android 正式版业务数据存 App 私有空间
    ============================================================ */
 
 (() => {
@@ -82,6 +82,38 @@
   let ui = { view: 'list', book: 'all', sort: 'soon', timelineRange: 'all', timelineCategory: 'all', timelineQuery: '' };
 
   function load() {
+    // Android builds use app-private SharedPreferences as the authoritative store.
+    // Web localStorage is consulted only once to migrate data from older app versions.
+    if (window.AndroidBridge && typeof window.AndroidBridge.getAppData === 'function') {
+      try {
+        const nativeRaw = window.AndroidBridge.getAppData();
+        if (nativeRaw) return normalizeState(JSON.parse(nativeRaw));
+      } catch (error) {
+        setTimeout(() => toast('App 本机数据无法读取，未覆盖原始数据'), 0);
+        return { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
+      }
+      const legacy = KeduStorage.restoreFrom(() => window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
+      if (legacy.source === 'primary' || legacy.source === 'backup') {
+        try {
+          const migrated = JSON.stringify(legacy.value);
+          if (!window.AndroidBridge.saveAppData(migrated)) {
+            setTimeout(() => toast('旧数据已读取，但迁移到 App 存储失败；请检查设备空间'), 0);
+          }
+          return legacy.value;
+        } catch (error) {
+          setTimeout(() => toast('旧数据迁移失败，未删除原数据'), 0);
+          return legacy.value;
+        }
+      }
+      if (legacy.primaryError || legacy.backupError) {
+        setTimeout(() => toast('旧版本机数据或备份无法读取；未覆盖原始数据'), 0);
+        return { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
+      }
+      const initial = { events: seedEvents(), settings: { ...DEFAULT_SETTINGS }, books: null };
+      try { window.AndroidBridge.saveAppData(JSON.stringify(initial)); } catch (error) { /* first launch */ }
+      return initial;
+    }
+    // Browser-only fallback supports the source interaction test harness; it is not used by the Android app.
     const restored = KeduStorage.restoreFrom(() => window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
     if (restored.source === 'primary' || restored.source === 'backup') return restored.value;
     if (restored.primaryError || restored.backupError) {
@@ -94,15 +126,25 @@
   function save() {
     try {
       const next = JSON.stringify(state);
-      const result = KeduStorage.persist(window.localStorage, STORE_KEY, BACKUP_KEY, next);
-      if (!result.ok) {
-        state = JSON.parse(lastSavedState);
-        toast('无法写入本机存储，已撤销本次修改；请检查设备空间或存储权限');
-        return false;
-      }
-      lastSavedState = next;
-      if (!result.backupUpdated && result.error) {
-        toast('数据已保存，但旧数据备份未能更新；建议立即导出 JSON 备份');
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveAppData === 'function') {
+        if (!window.AndroidBridge.saveAppData(next)) {
+          state = JSON.parse(lastSavedState);
+          toast('无法写入 App 本机数据，已撤销本次修改；请检查设备空间');
+          return false;
+        }
+        lastSavedState = next;
+      } else {
+        // Browser-only fallback for automated source tests; Android uses SharedPreferences above.
+        const result = KeduStorage.persist(window.localStorage, STORE_KEY, BACKUP_KEY, next);
+        if (!result.ok) {
+          state = JSON.parse(lastSavedState);
+          toast('无法写入本机存储，已撤销本次修改；请检查设备空间或存储权限');
+          return false;
+        }
+        lastSavedState = next;
+        if (!result.backupUpdated && result.error) {
+          toast('数据已保存，但旧数据备份未能更新；建议立即导出 JSON 备份');
+        }
       }
       syncNativeReminders();
       return true;
@@ -539,7 +581,7 @@
       empty.hidden = true;
       wrap.innerHTML = list.map((m) => rowHTML(m)).join('');
     }
-    $('#syncNote').textContent = `共 ${all.length} 条 · 数据保存在本机浏览器 · ${fmtCN(TODAY)} ${weekday(TODAY)}`;
+    $('#syncNote').textContent = `共 ${all.length} 条 · 数据保存在本机 App · ${fmtCN(TODAY)} ${weekday(TODAY)}`;
   }
 
   function renderHeadline(list) {
@@ -613,7 +655,7 @@
   function sortModels(list, mode) {
     const arr = list.slice();
     arr.sort((a, b) => {
-      if (!!a.ev.pinned !== !!b.ev.pinned) return a.ev.pinned ? -1 : 1;
+      // The saved manual order is authoritative; pinning only affects the headline.
       const orderDiff = Number(a.ev.order || 0) - Number(b.ev.order || 0);
       if (orderDiff) return orderDiff;
       if (mode === 'name') {
@@ -633,31 +675,45 @@
     return arr;
   }
 
-  function moveEvent(id, direction) {
-    const ordered = activeEvents().slice().sort((a, b) => {
-      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+  function orderedActiveEvents() {
+    return activeEvents().slice().sort((a, b) => {
       const orderDiff = Number(a.order || 0) - Number(b.order || 0);
       if (orderDiff) return orderDiff;
       const createdDiff = Number(a.createdAt || 0) - Number(b.createdAt || 0);
       return createdDiff || String(a.id || '').localeCompare(String(b.id || ''));
     });
+  }
+
+  function persistEventOrder(ordered) {
+    ordered.forEach((ev, index) => { ev.order = index; });
+    if (!save()) { render(); return false; }
+    render();
+    return true;
+  }
+
+  function reorderEvent(id, targetId, after = false) {
+    if (!id || !targetId || id === targetId) return false;
+    const ordered = orderedActiveEvents();
+    const from = ordered.findIndex((ev) => ev.id === id);
+    const to = ordered.findIndex((ev) => ev.id === targetId);
+    if (from < 0 || to < 0) return false;
+    const [moving] = ordered.splice(from, 1);
+    let insertAt = ordered.findIndex((ev) => ev.id === targetId);
+    if (insertAt < 0) return false;
+    if (after) insertAt += 1;
+    ordered.splice(insertAt, 0, moving);
+    if (!persistEventOrder(ordered)) return false;
+    toast('顺序已保存');
+    return true;
+  }
+
+  function moveEvent(id, direction) {
+    const ordered = orderedActiveEvents();
     const index = ordered.findIndex((ev) => ev.id === id);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= ordered.length) return;
-    const current = ordered[index];
-    const other = ordered[target];
-    if (!!current.pinned !== !!other.pinned) {
-      toast('置顶事件与普通事件分区排序，请先调整置顶状态');
-      return;
-    }
-    const partition = ordered.filter((ev) => !!ev.pinned === !!current.pinned);
-    const localIndex = partition.findIndex((ev) => ev.id === id);
-    const localTarget = localIndex + direction;
-    if (localTarget < 0 || localTarget >= partition.length) return;
-    [partition[localIndex], partition[localTarget]] = [partition[localTarget], partition[localIndex]];
-    partition.forEach((ev, i) => { ev.order = i; });
-    if (!save()) { render(); return;}
-    render();
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+    if (!persistEventOrder(ordered)) return;
     openEditor(id);
   }
 
@@ -1606,9 +1662,75 @@
       ui.timelineQuery = e.target.value;
       renderTimelineView();
     });
+    let longPressTimer = null;
+    let pendingLongPress = null;
+    let activeRowDrag = null;
+    let suppressRowClickUntil = 0;
+    const clearRowDrag = () => {
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = null;
+      pendingLongPress = null;
+      activeRowDrag = null;
+      $$('#dayList .day-row').forEach((item) =>
+        item.classList.remove('is-dragging', 'drop-before', 'drop-after'));
+    };
+
+    $('#dayList').addEventListener('pointerdown', (e) => {
+      const row = e.target.closest('.day-row');
+      if (!row || e.button !== 0) return;
+      clearRowDrag();
+      pendingLongPress = { id: row.dataset.id, x: e.clientX, y: e.clientY };
+      longPressTimer = setTimeout(() => {
+        if (!pendingLongPress) return;
+        activeRowDrag = { id: pendingLongPress.id, targetId: pendingLongPress.id, after: false };
+        row.classList.add('is-dragging');
+        if (navigator.vibrate) navigator.vibrate(25);
+      }, 380);
+    });
+
+    document.addEventListener('pointermove', (e) => {
+      if (pendingLongPress && !activeRowDrag) {
+        if (Math.hypot(e.clientX - pendingLongPress.x, e.clientY - pendingLongPress.y) > 10) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+          pendingLongPress = null;
+        }
+      }
+      if (!activeRowDrag) return;
+      e.preventDefault();
+      const underPointer = document.elementFromPoint(e.clientX, e.clientY);
+      const target = underPointer && underPointer.closest('.day-row');
+      $$('#dayList .day-row').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+      if (!target) { activeRowDrag.targetId = null; return; }
+      const rect = target.getBoundingClientRect();
+      activeRowDrag.targetId = target.dataset.id;
+      activeRowDrag.after = e.clientY >= rect.top + rect.height / 2;
+      if (target.dataset.id !== activeRowDrag.id) {
+        target.classList.add(activeRowDrag.after ? 'drop-after' : 'drop-before');
+      }
+    }, { passive: false });
+
+    document.addEventListener('pointerup', () => {
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = null;
+      if (activeRowDrag) {
+        const drag = activeRowDrag;
+        suppressRowClickUntil = Date.now() + 650;
+        clearRowDrag();
+        if (drag.targetId && drag.targetId !== drag.id) reorderEvent(drag.id, drag.targetId, drag.after);
+      } else {
+        pendingLongPress = null;
+      }
+    });
+    document.addEventListener('pointercancel', clearRowDrag);
+    $('#dayList').addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.day-row')) e.preventDefault();
+    });
     $('#dayList').addEventListener('click', (e) => {
       const row = e.target.closest('.day-row');
-      if (row) openEditor(row.dataset.id);
+      if (!row) return;
+      if (Date.now() < suppressRowClickUntil) { e.preventDefault(); return; }
+      openEditor(row.dataset.id);
     });
     $('#archiveList').addEventListener('click', (e) => {
       const row = e.target.closest('.day-row');

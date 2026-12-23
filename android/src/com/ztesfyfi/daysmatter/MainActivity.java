@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -296,6 +297,22 @@ public class MainActivity extends Activity {
     /* ---------------- 原生桥：导出备份 ---------------- */
 
     private class Bridge {
+        private static final String APP_DATA_PREFS = "daysmatter_app_data";
+        private static final String APP_DATA_KEY = "state_json";
+
+        @JavascriptInterface
+        public String getAppData() {
+            return getSharedPreferences(APP_DATA_PREFS, MODE_PRIVATE)
+                    .getString(APP_DATA_KEY, null);
+        }
+
+        @JavascriptInterface
+        public boolean saveAppData(String json) {
+            if (json == null || json.length() > 8 * 1024 * 1024) return false;
+            return getSharedPreferences(APP_DATA_PREFS, MODE_PRIVATE)
+                    .edit().putString(APP_DATA_KEY, json).commit();
+        }
+
         @JavascriptInterface
         public void saveText(final String name, final String content) {
             runOnUiThread(new Runnable() {
