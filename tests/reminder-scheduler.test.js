@@ -95,6 +95,7 @@ assert.match(receiver, /putLong\(FIRED_PREFIX \+ key, now\)/, 'new fired markers
 assert.match(receiver, /prefs\.getAll\(\)\.entrySet\(\)/, 'old timestamped delivery markers must be enumerated for pruning');
 assert.match(receiver, /editor\.remove\(entry\.getKey\(\)\)/, 'expired delivery markers must be deleted');
 assert.match(receiver, /Boolean\.TRUE\.equals\(value\)/, 'legacy boolean markers must remain compatible after upgrade');
+assert.match(receiver, /age >= 0L && age <= FIRED_RETENTION_MS/, 'future fired timestamps after a clock rollback must not suppress reminders');
 
 assert.ok(source.includes('REMINDER_BACKUP.'), "an independent backup PendingIntent must survive exact-alarm permission revocation");
 assert.ok(source.includes('am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, backup)'), "an inexact backup must be scheduled alongside exact alarms");
