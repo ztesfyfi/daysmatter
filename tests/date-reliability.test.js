@@ -13,6 +13,11 @@ assert.match(app, /while \(!isWorkday\(d\)\) d = addDays\(d, -1\)/, 'nearest wor
 assert.match(app, /createdDiff[\s\S]*stableId/, 'equal order values must have deterministic secondary ordering');
 assert.match(app, /function persistEventOrder\(ordered\)[\s\S]*?ordered\.forEach\(\(ev, index\) => \{ ev\.order = index; \}\)/, 'manual reorder must persist normalized order values');
 assert.match(app, /function reorderEvent\(id, targetId/, 'manual drag reorder must target another active event');
+assert.match(app, /e\.target\.closest\('\.row-drag-handle'\)/, 'mobile drag must start from a dedicated touch-safe handle');
+assert.match(app, /touch-action: none/, 'drag handle must prevent browser scroll gestures from cancelling a drag');
+assert.match(app, /第 \\?\$\{m\.ordinal\} 周年/, 'anniversary row metadata must retain anniversary count');
+assert.match(app, /numberText\.length >= 5 \? ' num-long'/, 'five-digit countdowns must use compact typography');
+assert.match(app, /const meta = m\.dueDate \? fmtCN\(m\.dueDate\) : m\.dateText/, 'second row must show date only, without weekday or lunar details');
 assert.match(html, /没有对应闰月时，系统会按同月平月日期计算/, 'leap-month fallback must be explained to users');
 assert.match(app, /function refreshDateState\(\)/, 'date rollover must refresh application state');
 assert.match(app, /holidayCache\.clear\(\);\s*render\(\);\s*syncNativeReminders\(\)/, 'date rollover must refresh UI and native reminders');
