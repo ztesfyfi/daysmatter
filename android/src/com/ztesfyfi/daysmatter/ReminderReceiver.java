@@ -76,6 +76,12 @@ public class ReminderReceiver extends BroadcastReceiver {
         if (Build.VERSION.SDK_INT >= 33
                 && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        // Notification channels can be disabled independently of the app-wide
+        // notification switch. notify() may still return normally in that case.
+        if (Build.VERSION.SDK_INT >= 26) {
+            android.app.NotificationChannel channel = nm.getNotificationChannel(ReminderScheduler.CHANNEL_ID);
+            if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        }
         try {
             nm.notify(id, builder.build());
             return true;
