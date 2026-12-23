@@ -59,17 +59,25 @@ const { chromium } = require('playwright');
     assert.equal(await initialRows.first().locator('.row-block').evaluate(el => getComputedStyle(el).alignItems),
       'center', 'day count text should be vertically centered inside its colored block');
 
-    // Long-press the first row and drop it after the second row.
+    // The second line is deliberately minimal: date, plus anniversary count only.
+    const rowMeta = await page.locator('#dayList .row-meta').allTextContents();
+    assert.ok(rowMeta.some(text => /周年/.test(text)), 'anniversary rows should show their anniversary count');
+    assert.ok(rowMeta.every(text => !/周[一二三四五六日]|农历|提前|工作日|截止前/.test(text)),
+      'event second line should not contain weekday, lunar or reminder details');
+
+    // Long-press the dedicated handle and drop the first row after the second row.
     const beforeDrag = await page.locator('#dayList .day-row').evaluateAll(rows => rows.map(row => row.dataset.id));
-    const firstBox = await page.locator('#dayList .day-row').nth(0).boundingBox();
+    const firstBox = await page.locator('#dayList .day-row').nth(0).locator('.row-drag-handle').boundingBox();
     const secondBox = await page.locator('#dayList .day-row').nth(1).boundingBox();
     await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2);
     await page.mouse.down();
     await page.waitForTimeout(450);
     await page.mouse.move(secondBox.x + secondBox.width / 2,
-      secondBox.y + secondBox.height * 0.8, { steps: 5 });
+      secondBox.y + secondBox.height * 0.8, { steps: 8 });
+    await page.waitForFunction(() => !!document.querySelector('#dayList .drop-after')
+      || !!document.querySelector('#dayList .drop-before'), null, { timeout: 2000 });
     await page.mouse.up();
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(150);
     const afterDrag = await page.locator('#dayList .day-row').evaluateAll(rows => rows.map(row => row.dataset.id));
     assert.notDeepEqual(afterDrag, beforeDrag, 'long-press drag should change the visible row order');
     assert.equal(afterDrag[1], beforeDrag[0], 'dropping on the lower half of a row should move the dragged item after it');
