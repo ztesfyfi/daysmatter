@@ -468,7 +468,11 @@
           targetDate: toISO(m.dueDate)
         }));
       const todayKey = toISO(TODAY);
-      const taskModels = models.filter((item) => item.unit === '工作日' && item.targetDate);
+      // Native widget counting is deliberately bounded to the same 100-year
+      // horizon as its date iteration guard. Far-future tasks remain in the
+      // item list but are skipped natively instead of triggering huge JS loops.
+      const taskModels = models.filter((item) => item.unit === '工作日' && item.targetDate
+        && dayDiff(TODAY, fromISO(item.targetDate)) < 36600);
       const maxDateKey = taskModels.reduce((max, item) =>
         item.targetDate > max ? item.targetDate : max, todayKey);
       const maxYear = Number(maxDateKey.slice(0, 4));
@@ -478,9 +482,11 @@
       if (taskModels.length) {
         let cursor = addDays(TODAY, 1);
         const end = fromISO(maxDateKey);
-        while (cursor <= end) {
+        let generatedDays = 0;
+        while (cursor <= end && generatedDays < 36600) {
           if (isWorkday(cursor)) workdayDates.push(toISO(cursor));
           cursor = addDays(cursor, 1);
+          generatedDays++;
         }
       }
       const widgetData = {
