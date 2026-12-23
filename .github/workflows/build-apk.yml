@@ -3,6 +3,11 @@ name: build-apk
 on:
   # APK builds are manual only; source validation does not generate APK artifacts.
   workflow_dispatch:
+  # Allow a one-time build when this workflow is updated on main.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build-apk.yml
 
 permissions:
   contents: write
