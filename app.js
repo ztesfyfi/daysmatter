@@ -1678,7 +1678,8 @@
       const row = handle && handle.closest('.day-row');
       if (!row || (e.pointerType === 'mouse' && e.button !== 0)) return;
       clearRowDrag();
-      pendingLongPress = { id: row.dataset.id, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+      pendingLongPress = { id: row.dataset.id, x: e.clientX, y: e.clientY, pointerId: e.pointerId, handle };
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
       longPressTimer = setTimeout(() => {
         if (!pendingLongPress) return;
         activeRowDrag = { id: pendingLongPress.id, targetId: pendingLongPress.id, after: false };
@@ -1698,8 +1699,15 @@
       if (!activeRowDrag) return;
       e.preventDefault();
       const underPointer = document.elementFromPoint(e.clientX, e.clientY);
-      const target = underPointer && underPointer.closest('.day-row');
-      $('#dayList .day-row').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+      let target = underPointer && underPointer.closest('.day-row');
+      const rows = $('#dayList .day-row');
+      if (!target) {
+        target = rows.find((item) => {
+          const rect = item.getBoundingClientRect();
+          return e.clientY >= rect.top && e.clientY <= rect.bottom;
+        }) || null;
+      }
+      rows.forEach((item) => item.classList.remove('drop-before', 'drop-after'));
       if (!target) { activeRowDrag.targetId = null; return; }
       const rect = target.getBoundingClientRect();
       activeRowDrag.targetId = target.dataset.id;
