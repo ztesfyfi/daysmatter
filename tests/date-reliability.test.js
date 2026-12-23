@@ -11,7 +11,8 @@ assert.match(app, /LunarCN\.solarToLunar\(occ\.date/, 'solar anniversaries must 
 assert.match(app, /lastYear = ev\.calendar === 'lunar' \? LUNAR_MAX : firstYear \+ 100/, 'anniversary search must not stop after four years');
 assert.match(app, /while \(!isWorkday\(d\)\) d = addDays\(d, -1\)/, 'nearest workday search must not have a 40-day cutoff');
 assert.match(app, /createdDiff[\s\S]*stableId/, 'equal order values must have deterministic secondary ordering');
-assert.match(app, /partition\.forEach\(\(ev, i\) => \{ ev\.order = i; \}\)/, 'manual reorder must normalize order values');
+assert.match(app, /function persistEventOrder\(ordered\)[\s\S]*?ordered\.forEach\(\(ev, index\) => \{ ev\.order = index; \}\)/, 'manual reorder must persist normalized order values');
+assert.match(app, /function reorderEvent\(id, targetId/, 'manual drag reorder must target another active event');
 assert.match(html, /没有对应闰月时，系统会按同月平月日期计算/, 'leap-month fallback must be explained to users');
 assert.match(app, /function refreshDateState\(\)/, 'date rollover must refresh application state');
 assert.match(app, /holidayCache\.clear\(\);\s*render\(\);\s*syncNativeReminders\(\)/, 'date rollover must refresh UI and native reminders');
