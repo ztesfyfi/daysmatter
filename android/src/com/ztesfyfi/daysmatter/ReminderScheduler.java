@@ -8,6 +8,7 @@ import android.os.Build;
 import android.util.Log;
 import android.provider.Settings;
 import android.net.Uri;
+import java.util.Calendar;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 
@@ -48,6 +49,10 @@ public final class ReminderScheduler {
     }
 
     public static synchronized void replace(Context context, String json) throws Exception {
+        replaceInternal(context, json, true);
+    }
+
+    private static synchronized void replaceInternal(Context context, String json, boolean preservePendingCatchup) throws Exception {
         JSONArray next = new JSONArray(json);
         JSONArray previous = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"));
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
@@ -72,7 +77,7 @@ public final class ReminderScheduler {
             // This prevents frequent app/widget syncs from postponing delivery forever.
             String itemKey = item.optString("key", "");
             Long previousAt = previousTimes.get(itemKey);
-            if (!itemKey.isEmpty() && previousAt != null
+            if (preservePendingCatchup && !itemKey.isEmpty() && previousAt != null
                     && previousAt > System.currentTimeMillis()
                     && item.getLong("at") <= System.currentTimeMillis()
                     && !ReminderReceiver.wasFired(context, itemKey)) {
@@ -157,10 +162,37 @@ public final class ReminderScheduler {
         if (pi != null) { am.cancel(pi); pi.cancel(); }
     }
 
+    private static long rebaseLocalTime(JSONObject item) {
+        String date = item.optString("localDate", "");
+        if (!date.matches("\\d{4}-\\d{2}-\\d{2}")) return item.optLong("at", 0L);
+        try {
+            String[] parts = date.split("-");
+            Calendar calendar = Calendar.getInstance();
+            calendar.clear();
+            calendar.setLenient(false);
+            calendar.set(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]) - 1,
+                    Integer.parseInt(parts[2]), item.getInt("localHour"), item.getInt("localMinute"), 0);
+            return calendar.getTimeInMillis();
+        } catch (Exception invalidLocalTime) {
+            Log.w(TAG, "Invalid local reminder date/time; keeping saved timestamp", invalidLocalTime);
+            return item.optLong("at", 0L);
+        }
+    }
+
     public static void restore(Context context) {
         try {
             String saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]");
-            replace(context, saved == null ? "[]" : saved);
+            JSONArray plan = new JSONArray(saved == null ? "[]" : saved);
+            for (int i = 0; i < plan.length(); i++) {
+                JSONObject item = plan.optJSONObject(i);
+                if (item != null && item.has("localDate")
+                        && item.has("localHour") && item.has("localMinute")) {
+                    item.put("at", rebaseLocalTime(item));
+                }
+            }
+            // A clock/time-zone change intentionally recalculates wall-clock times;
+            // do not preserve an obsolete UTC catch-up timestamp from the old zone.
+            replaceInternal(context, plan.toString(), false);
         } catch (Exception failure) {
             // Keep the saved plan intact so a later app resume or permission grant can retry.
             Log.e(TAG, "Failed to restore saved reminder alarms", failure);
