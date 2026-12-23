@@ -130,23 +130,28 @@ public final class ReminderScheduler {
             at = System.currentTimeMillis() + 60L * 1000L;
             item.put("at", at);
         }
-        Intent intent = new Intent(context, ReminderReceiver.class);
-        intent.setAction(context.getPackageName() + ".REMINDER." + code);
-        intent.putExtra("title", item.optString("title", "重要日期"));
-        intent.putExtra("body", item.optString("body", "今天有一件值得记住的事"));
-        intent.putExtra("notificationId", code);
-        intent.putExtra("firedKey", firedKey);
-        PendingIntent pi = PendingIntent.getBroadcast(context, code, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pi = reminderPendingIntent(context, code, false, item, firedKey);
         if (Build.VERSION.SDK_INT >= 23) {
-            if (canScheduleExact(context)) {
+            boolean exactAllowed = canScheduleExact(context);
+            if (exactAllowed) {
                 try {
                     am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
                 } catch (SecurityException revoked) {
+                    // Permission can be revoked between the check and scheduling.
                     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                    exactAllowed = false;
                 }
             } else {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            }
+
+            if (exactAllowed) {
+                // Android cancels exact alarms when SCHEDULE_EXACT_ALARM is revoked,
+                // without broadcasting that revocation. Keep an independent inexact
+                // alarm as a delivery backstop. The receiver suppresses whichever path
+                // arrives second by checking the shared fired marker.
+                PendingIntent backup = reminderPendingIntent(context, code, true, item, firedKey);
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, backup);
             }
         } else {
             am.setExact(AlarmManager.RTC_WAKEUP, at, pi);
@@ -154,12 +159,28 @@ public final class ReminderScheduler {
         return true;
     }
 
-    private static void cancel(Context context, AlarmManager am, int code) {
+    private static PendingIntent reminderPendingIntent(Context context, int code,
+            boolean backup, JSONObject item, String firedKey) {
         Intent intent = new Intent(context, ReminderReceiver.class);
-        intent.setAction(context.getPackageName() + ".REMINDER." + code);
-        PendingIntent pi = PendingIntent.getBroadcast(context, code, intent,
-                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
-        if (pi != null) { am.cancel(pi); pi.cancel(); }
+        intent.setAction(context.getPackageName()
+                + (backup ? ".REMINDER_BACKUP." : ".REMINDER.") + code);
+        intent.putExtra("title", item.optString("title", "重要日期"));
+        intent.putExtra("body", item.optString("body", "今天有一件值得记住的事"));
+        intent.putExtra("notificationId", code);
+        intent.putExtra("firedKey", firedKey);
+        return PendingIntent.getBroadcast(context, code, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void cancel(Context context, AlarmManager am, int code) {
+        for (boolean backup : new boolean[]{false, true}) {
+            Intent intent = new Intent(context, ReminderReceiver.class);
+            intent.setAction(context.getPackageName()
+                    + (backup ? ".REMINDER_BACKUP." : ".REMINDER.") + code);
+            PendingIntent pi = PendingIntent.getBroadcast(context, code, intent,
+                    PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+            if (pi != null) { am.cancel(pi); pi.cancel(); }
+        }
     }
 
     private static long rebaseLocalTime(JSONObject item) {
