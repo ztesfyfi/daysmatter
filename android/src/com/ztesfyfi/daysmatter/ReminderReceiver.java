@@ -36,7 +36,10 @@ public class ReminderReceiver extends BroadcastReceiver {
         if (Boolean.TRUE.equals(value)) return true;
         if (!(value instanceof Long)) return false;
         long firedAt = (Long) value;
-        return firedAt > 0L && System.currentTimeMillis() - firedAt <= FIRED_RETENTION_MS;
+        long age = System.currentTimeMillis() - firedAt;
+        // A clock rollback can make a newly stored marker appear to be far in the future.
+        // Future timestamps are not valid delivery evidence and must not suppress reminders.
+        return firedAt > 0L && age >= 0L && age <= FIRED_RETENTION_MS;
     }
 
     private static void markFired(Context context, String key) {
