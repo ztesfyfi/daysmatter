@@ -1671,7 +1671,7 @@
       longPressTimer = null;
       pendingLongPress = null;
       activeRowDrag = null;
-      $('#dayList .day-row').forEach((item) =>
+      $$('#dayList .day-row').forEach((item) =>
         item.classList.remove('is-dragging', 'drop-before', 'drop-after'));
     };
 
@@ -1700,7 +1700,7 @@
       e.preventDefault();
       const underPointer = document.elementFromPoint(e.clientX, e.clientY);
       const target = underPointer && underPointer.closest('.day-row');
-      $('#dayList .day-row').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+      $$('#dayList .day-row').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
       if (!target) { activeRowDrag.targetId = null; return; }
       const rect = target.getBoundingClientRect();
       activeRowDrag.targetId = target.dataset.id;
