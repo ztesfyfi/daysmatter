@@ -1699,13 +1699,16 @@
       if (!activeRowDrag) return;
       e.preventDefault();
       const underPointer = document.elementFromPoint(e.clientX, e.clientY);
+      const rows = Array.from(document.querySelectorAll('#dayList .day-row'));
       let target = underPointer && underPointer.closest('.day-row');
-      const rows = $('#dayList .day-row');
-      if (!target) {
-        target = rows.find((item) => {
+      if (!target || target.dataset.id === activeRowDrag.id) {
+        const candidates = rows.filter((item) => item.dataset.id !== activeRowDrag.id);
+        target = candidates.reduce((best, item) => {
           const rect = item.getBoundingClientRect();
-          return e.clientY >= rect.top && e.clientY <= rect.bottom;
-        }) || null;
+          const distance = e.clientY < rect.top ? rect.top - e.clientY
+            : e.clientY > rect.bottom ? e.clientY - rect.bottom : 0;
+          return !best || distance < best.distance ? { item, distance } : best;
+        }, null)?.item || null;
       }
       rows.forEach((item) => item.classList.remove('drop-before', 'drop-after'));
       if (!target) { activeRowDrag.targetId = null; return; }
