@@ -199,6 +199,11 @@ section[hidden] { display: none !important; }
 @keyframes rowin { from { opacity: 0; transform: translateY(4px); } }
 .day-row:hover { border-color: #DADCE1; box-shadow: 0 4px 14px -10px rgba(20, 24, 32, .35); }
 .day-row:active { transform: scale(.995); }
+.day-row { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.day-row.is-dragging { opacity: .58; transform: scale(.985); box-shadow: 0 8px 22px -10px rgba(20, 24, 32, .45); }
+.day-row.drop-before { border-top: 3px solid var(--blue); }
+.day-row.drop-after { border-bottom: 3px solid var(--blue); }
+
 
 .row-main {
   flex: 1;
@@ -233,7 +238,7 @@ section[hidden] { display: none !important; }
   width: 98px;
   flex: none;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
   gap: 2px;
   color: #fff;
