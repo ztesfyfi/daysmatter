@@ -2,7 +2,7 @@ name: validate-source
 
 on:
   push:
-    branches: [main, develop/android-2.0]
+    branches: [main, develop/android-2.0, 'test/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -22,6 +22,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: 安装浏览器交互测试环境
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: WebView 页面交互冒烟测试
+        run: node tests/webview-interaction.test.cjs
 
       - name: JavaScript 语法检查
         run: |

@@ -1,0 +1,135 @@
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright');
+
+(async () => {
+  const server = spawn('python3', ['-m', 'http.server', '4173', '--bind', '127.0.0.1'], {
+    stdio: 'ignore'
+  });
+  let browser;
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('local web server did not start')), 5000);
+      const probe = async () => {
+        try {
+          const response = await fetch('http://127.0.0.1:4173/');
+          if (response.ok) { clearTimeout(timer); resolve(); }
+          else setTimeout(probe, 100);
+        } catch (_) { setTimeout(probe, 100); }
+      };
+      probe();
+    });
+
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    const pageErrors = [];
+    const consoleErrors = [];
+    const failedRequests = [];
+    page.on('pageerror', error => pageErrors.push(error.stack || error.message));
+    page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+    page.on('requestfailed', request => failedRequests.push(request.url() + ': ' + request.failure()?.errorText));
+    await page.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__keduReady === true
+      || (document.querySelector('#keduRuntimeError')
+        && getComputedStyle(document.querySelector('#keduRuntimeError')).display !== 'none'),
+      null, { timeout: 10000 }).catch(() => {});
+    const startup = await page.evaluate(() => ({
+      ready: window.__keduReady === true,
+      bootStage: window.__keduBootStage || null,
+      title: document.title,
+      url: location.href,
+      runtimeError: document.querySelector('#keduRuntimeError')?.innerText || null,
+      scripts: Array.from(document.scripts).map(script => ({ src: script.src, loaded: !!script.src }))
+    }));
+    assert.equal(startup.ready, true,
+      'app did not finish startup: ' + JSON.stringify({ startup, pageErrors, consoleErrors, failedRequests }));
+    assert.equal(await page.locator('#keduRuntimeError').isVisible(), false, 'runtime error panel should stay hidden');
+
+    // Exercise all primary navigation destinations.
+    for (const view of ['timeline', 'books', 'reminders', 'list']) {
+      await page.locator('.tab-item[data-view="' + view + '"]').click();
+      await page.waitForTimeout(50);
+      assert.equal(await page.locator('#view' + view[0].toUpperCase() + view.slice(1)).isVisible(), true,
+        'navigation should show ' + view);
+    }
+
+    // Create a real countdown, then verify it survives a full page reload.
+    await page.locator('#btnAddTop').click();
+    assert.equal(await page.locator('#editModal').isVisible(), true, 'top add button should open editor');
+    await page.locator('#kindSeg [data-kind="countdown"]').click();
+    await page.locator('#fTitle').fill('自动化交互验证');
+    const target = new Date(Date.now() + 10 * 86400000);
+    const date = target.getFullYear() + '-' + String(target.getMonth() + 1).padStart(2, '0')
+      + '-' + String(target.getDate()).padStart(2, '0');
+    await page.locator('#fDate').fill(date);
+    await page.locator('#editForm button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    assert.match(await page.locator('#dayList').innerText(), /自动化交互验证/,
+      'saved countdown should appear in the list');
+
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__keduReady === true
+      || (document.querySelector('#keduRuntimeError')
+        && getComputedStyle(document.querySelector('#keduRuntimeError')).display !== 'none'),
+      null, { timeout: 10000 }).catch(() => {});
+    assert.equal(await page.evaluate(() => window.__keduReady === true), true,
+      'app did not finish startup after reload: ' + JSON.stringify({ pageErrors, consoleErrors, failedRequests }));
+    assert.match(await page.locator('#dayList').innerText(), /自动化交互验证/,
+      'saved countdown should persist after reload');
+    // Edit the persisted countdown and verify the updated title is rendered.
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化交互验证' }).click();
+    assert.equal(await page.locator('#editModal').isVisible(), true, 'clicking a row should open its editor');
+    await page.locator('#fTitle').fill('自动化编辑验证');
+    await page.locator('#editForm button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    assert.match(await page.locator('#dayList').innerText(), /自动化编辑验证/,
+      'edited title should appear in the list');
+    assert.doesNotMatch(await page.locator('#dayList').innerText(), /自动化交互验证/,
+      'old title should no longer appear after edit');
+
+    // Archive, locate it in the archive view, and restore it.
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化编辑验证' }).click();
+    await page.locator('#btnArchive').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    await page.locator('#btnArchiveTop').click();
+    assert.match(await page.locator('#archiveList').innerText(), /自动化编辑验证/,
+      'archived countdown should appear in archive view');
+    await page.locator('#archiveList .day-row').filter({ hasText: '自动化编辑验证' }).click();
+    await page.locator('#btnArchive').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    assert.match(await page.locator('#dayList').innerText(), /自动化编辑验证/,
+      'restored countdown should return to the main list');
+
+    // Delete the restored item and ensure it is actually removed.
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化编辑验证' }).click();
+    await page.locator('#btnDelete').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    assert.doesNotMatch(await page.locator('#dayList').innerText(), /自动化编辑验证/,
+      'deleted countdown should disappear from the list');
+
+    // Change a persistent setting, reload, verify it, then restore the default.
+    await page.locator('#btnSettings').click();
+    await page.locator('#setThemeMode').selectOption('dark');
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__keduReady === true, null, { timeout: 10000 });
+    assert.equal(await page.locator('#btnSettings').isVisible(), true, 'settings entry should remain available');
+    await page.locator('#btnSettings').click();
+    assert.equal(await page.locator('#setThemeMode').inputValue(), 'dark',
+      'theme setting should persist after reload');
+    await page.locator('#setThemeMode').selectOption('light');
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await page.locator('#settingsModal .modal-foot button[data-close="settingsModal"]').click();
+
+    assert.deepEqual(pageErrors, [], 'page should not emit uncaught JavaScript errors');
+    console.log('WebView interaction smoke test passed: boot, navigation, create, edit, archive, restore, delete, settings persistence.');
+
+  } finally {
+    if (browser) await browser.close();
+    server.kill();
+  }
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
