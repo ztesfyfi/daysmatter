@@ -73,9 +73,11 @@ const { chromium } = require('playwright');
     await page.mouse.down();
     await page.waitForTimeout(450);
     await page.mouse.move(secondBox.x + secondBox.width / 2,
-      secondBox.y + secondBox.height * 0.8, { steps: 5 });
+      secondBox.y + secondBox.height * 0.8, { steps: 8 });
+    await page.waitForFunction(() => !!document.querySelector('#dayList .drop-after')
+      || !!document.querySelector('#dayList .drop-before'), null, { timeout: 2000 });
     await page.mouse.up();
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(150);
     const afterDrag = await page.locator('#dayList .day-row').evaluateAll(rows => rows.map(row => row.dataset.id));
     assert.notDeepEqual(afterDrag, beforeDrag, 'long-press drag should change the visible row order');
     assert.equal(afterDrag[1], beforeDrag[0], 'dropping on the lower half of a row should move the dragged item after it');
