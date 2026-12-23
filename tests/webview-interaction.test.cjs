@@ -120,7 +120,7 @@ const { chromium } = require('playwright');
       'theme setting should persist after reload');
     await page.locator('#setThemeMode').selectOption('light');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
-    await page.locator('[data-close="settingsModal"]').click();
+    await page.locator('#settingsModal .modal-foot button[data-close="settingsModal"]').click();
 
     assert.deepEqual(pageErrors, [], 'page should not emit uncaught JavaScript errors');
     console.log('WebView interaction smoke test passed: boot, navigation, create, edit, archive, restore, delete, settings persistence.');
