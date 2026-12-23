@@ -1338,6 +1338,9 @@
         key,
         requestCode: 0,
         at: reminderTimestamp(fire, key),
+        localDate: toISO(fire),
+        localHour: Number(state.settings.reminderHour) || 0,
+        localMinute: Number(state.settings.reminderMinute) || 0,
         title: '刻度 · ' + ev.title,
         body: ev.kind === 'task'
           ? (phase === 'due' ? '工作事务今天截止：' : '工作事务截止日：') + fmtCN(due)
