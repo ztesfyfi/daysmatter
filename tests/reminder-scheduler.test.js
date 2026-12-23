@@ -96,7 +96,7 @@ assert.match(receiver, /prefs\.getAll\(\)\.entrySet\(\)/, 'old timestamped deliv
 assert.match(receiver, /editor\.remove\(entry\.getKey\(\)\)/, 'expired delivery markers must be deleted');
 assert.match(receiver, /Boolean\.TRUE\.equals\(value\)/, 'legacy boolean markers must remain compatible after upgrade');
 
-assert.match(source, /REMINDER_BACKUP\\./, "an independent backup PendingIntent must survive exact-alarm permission revocation");
-assert.match(source, /setAndAllowWhileIdle\\(AlarmManager\\.RTC_WAKEUP, at, backup\\)/, "an inexact backup must be scheduled alongside exact alarms");
-assert.match(source, /for \\(boolean backup : new boolean\\[\\]\\{false, true\\}\\)/, "replacing or removing a reminder must cancel both alarm paths");
-assert.match(receiver, /if \\(wasFired\\(context, firedKey\\)\\) return;/, "the exact and backup paths must not display duplicate notifications");
+assert.ok(source.includes('REMINDER_BACKUP.'), "an independent backup PendingIntent must survive exact-alarm permission revocation");
+assert.ok(source.includes('am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, backup)'), "an inexact backup must be scheduled alongside exact alarms");
+assert.ok(source.includes('for (boolean backup : new boolean[]{false, true})'), "replacing or removing a reminder must cancel both alarm paths");
+assert.ok(receiver.includes('if (wasFired(context, firedKey)) return;'), "the exact and backup paths must not display duplicate notifications");
