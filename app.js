@@ -66,11 +66,6 @@
   const BACKUP_KEY = STORE_KEY + '-backup';
   const DATA_SCHEMA_VERSION = 2;
 
-  let state = load();
-  // Keep the last successfully persisted snapshot so failed writes roll back in-memory edits too.
-  let lastSavedState = JSON.stringify(state);
-  let ui = { view: 'list', book: 'all', sort: 'soon', timelineRange: 'all', timelineCategory: 'all', timelineQuery: '' };
-
   function isValidISODate(value) {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const parts = value.split('-').map(Number);
@@ -80,6 +75,11 @@
   }
 
   const normalizeState = (d) => KeduState.normalize(d, DEFAULT_SETTINGS, KeduSecurity);
+
+  let state = load();
+  // Keep the last successfully persisted snapshot so failed writes roll back in-memory edits too.
+  let lastSavedState = JSON.stringify(state);
+  let ui = { view: 'list', book: 'all', sort: 'soon', timelineRange: 'all', timelineCategory: 'all', timelineQuery: '' };
 
   function load() {
     const restored = KeduStorage.restoreFrom(() => window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
