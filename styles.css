@@ -955,3 +955,11 @@ section[hidden] { display: none !important; }
 }
 :root[data-theme="dark"] .timeline-range button.active { background: #2C3D58; }
 :root[data-theme="dark"] .timeline-event-lunar span { background: #302D4A; }
+
+
+/* 最终数字字号覆盖：确保未来/逾期色块的通用字号不会覆盖长数字缩放 */
+.row-block.future .num.num-medium, .row-block.past .num.num-medium { font-size: 21px; }
+.row-block.future .num.num-long, .row-block.past .num.num-long, .row-block.task .num.num-long { font-size: 17px; letter-spacing: -.045em; }
+@media (max-width: 380px) {
+  .row-block.future .num.num-long, .row-block.past .num.num-long, .row-block.task .num.num-long { font-size: 15px; }
+}
