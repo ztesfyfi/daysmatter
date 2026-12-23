@@ -13,7 +13,15 @@ const boot = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/ReminderBootRe
 const manifest = fs.readFileSync('android/AndroidManifest.xml', 'utf8');
 assert.match(boot, /ACTION_BOOT_COMPLETED/);
 assert.match(boot, /ACTION_MY_PACKAGE_REPLACED/);
+assert.match(boot, /ACTION_TIME_CHANGED/, 'wall-clock changes must restore reminders');
+assert.match(boot, /ACTION_TIMEZONE_CHANGED/, 'time-zone changes must restore reminders');
+assert.match(boot, /ACTION_DATE_CHANGED/, 'manual date changes must restore reminders');
+assert.match(boot, /ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED/, 'channel re-enabling must retry pending reminders');
+assert.match(manifest, /android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED/);
 assert.match(boot, /ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED/, 'exact alarm access grant must restore saved reminders');
+assert.match(manifest, /android.intent.action.TIME_SET/);
+assert.match(manifest, /android.intent.action.TIMEZONE_CHANGED/);
+assert.match(manifest, /android.intent.action.DATE_CHANGED/);
 assert.match(boot, /intent == null/);
 assert.match(boot, /Log\.i/);
 assert.match(boot, /ReminderScheduler\.restore/);
@@ -69,8 +77,16 @@ const receiver = fs.readFileSync("android/src/com/ztesfyfi/daysmatter/ReminderRe
 assert.match(receiver, /static boolean wasFired/);
 assert.match(receiver, /markFired\(context, intent\.getStringExtra\("firedKey"\)\)/, "a reminder is marked fired only after notification succeeds");
 assert.match(receiver, /nm\.areNotificationsEnabled\(\)/, "blocked notifications must not be marked as delivered");
+assert.match(receiver, /getNotificationChannel\(ReminderScheduler\.CHANNEL_ID\)/, "disabled notification channels must not be marked as delivered");
+assert.match(receiver, /channel\.getImportance\(\) == NotificationManager\.IMPORTANCE_NONE/, "a user-disabled reminder channel must remain retryable");
 assert.match(receiver, /POST_NOTIFICATIONS/, "Android 13 notification permission must be checked before marking delivery");
 
+assert.match(app, /localDate: toISO\(fire\)/, "native reminder payloads must retain the intended local calendar date");
+assert.match(app, /localHour: Number\(state\.settings\.reminderHour\) \|\| 0/);
+assert.match(app, /localMinute: Number\(state\.settings\.reminderMinute\) \|\| 0/);
+assert.match(source, /rebaseLocalTime\(JSONObject item\)/, "restoration must rebuild wall-clock timestamps in the current time zone");
+assert.match(source, /Calendar\.getInstance\(\)/);
+assert.match(source, /replaceInternal\(context, plan\.toString\(\), false\)/, "clock changes must not preserve stale UTC catch-up timestamps");
 assert.match(source, /previousTimes\.put\(oldKey, old\.optLong\("at", 0L\)\)/, "the last accepted catch-up alarm time must be persisted by stable reminder key");
 assert.match(source, /previousAt > System\.currentTimeMillis\(\)[\s\S]*?item\.put\("at", previousAt\)/, "frequent syncs must preserve a still-pending catch-up time instead of postponing it");
 
