@@ -76,8 +76,55 @@ const { chromium } = require('playwright');
       'app did not finish startup after reload: ' + JSON.stringify({ pageErrors, consoleErrors, failedRequests }));
     assert.match(await page.locator('#dayList').innerText(), /自动化交互验证/,
       'saved countdown should persist after reload');
+    // Edit the persisted countdown and verify the updated title is rendered.
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化交互验证' }).click();
+    assert.equal(await page.locator('#editModal').isVisible(), true, 'clicking a row should open its editor');
+    await page.locator('#fTitle').fill('自动化编辑验证');
+    await page.locator('#editForm button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    assert.match(await page.locator('#dayList').innerText(), /自动化编辑验证/,
+      'edited title should appear in the list');
+    assert.doesNotMatch(await page.locator('#dayList').innerText(), /自动化交互验证/,
+      'old title should no longer appear after edit');
+
+    // Archive, locate it in the archive view, and restore it.
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化编辑验证' }).click();
+    await page.locator('#btnArchive').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    await page.locator('#btnArchiveTop').click();
+    assert.match(await page.locator('#archiveList').innerText(), /自动化编辑验证/,
+      'archived countdown should appear in archive view');
+    await page.locator('#archiveList .day-row').filter({ hasText: '自动化编辑验证' }).click();
+    await page.locator('#btnArchive').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    assert.match(await page.locator('#dayList').innerText(), /自动化编辑验证/,
+      'restored countdown should return to the main list');
+
+    // Delete the restored item and ensure it is actually removed.
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化编辑验证' }).click();
+    await page.locator('#btnDelete').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    assert.doesNotMatch(await page.locator('#dayList').innerText(), /自动化编辑验证/,
+      'deleted countdown should disappear from the list');
+
+    // Change a persistent setting, reload, verify it, then restore the default.
+    await page.locator('#btnSettings').click();
+    await page.locator('#setThemeMode').selectOption('dark');
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__keduReady === true, null, { timeout: 10000 });
+    assert.equal(await page.locator('#btnSettings').isVisible(), true, 'settings entry should remain available');
+    await page.locator('#btnSettings').click();
+    assert.equal(await page.locator('#setThemeMode').inputValue(), 'dark',
+      'theme setting should persist after reload');
+    await page.locator('#setThemeMode').selectOption('light');
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await page.locator('[data-close="settingsModal"]').click();
+
     assert.deepEqual(pageErrors, [], 'page should not emit uncaught JavaScript errors');
-    console.log('WebView interaction smoke test passed: boot, navigation, create, persist, reload.');
+    console.log('WebView interaction smoke test passed: boot, navigation, create, edit, archive, restore, delete, settings persistence.');
+
   } finally {
     if (browser) await browser.close();
     server.kill();
