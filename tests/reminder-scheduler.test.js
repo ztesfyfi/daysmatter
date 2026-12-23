@@ -16,6 +16,8 @@ assert.match(boot, /ACTION_MY_PACKAGE_REPLACED/);
 assert.match(boot, /ACTION_TIME_CHANGED/, 'wall-clock changes must restore reminders');
 assert.match(boot, /ACTION_TIMEZONE_CHANGED/, 'time-zone changes must restore reminders');
 assert.match(boot, /ACTION_DATE_CHANGED/, 'manual date changes must restore reminders');
+assert.match(boot, /ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED/, 'channel re-enabling must retry pending reminders');
+assert.match(manifest, /android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED/);
 assert.match(boot, /ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED/, 'exact alarm access grant must restore saved reminders');
 assert.match(manifest, /android.intent.action.TIME_SET/);
 assert.match(manifest, /android.intent.action.TIMEZONE_CHANGED/);
