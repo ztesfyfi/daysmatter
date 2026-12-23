@@ -199,7 +199,30 @@ section[hidden] { display: none !important; }
 @keyframes rowin { from { opacity: 0; transform: translateY(4px); } }
 .day-row:hover { border-color: #DADCE1; box-shadow: 0 4px 14px -10px rgba(20, 24, 32, .35); }
 .day-row:active { transform: scale(.995); }
-.day-row { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.day-row { user-select: none; -webkit-user-select: none; }
+.row-drag-handle {
+  flex: 0 0 27px;
+  width: 27px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: #A7ADB7;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.row-drag-handle span {
+  display: block;
+  width: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.row-drag-handle:active { color: var(--blue); cursor: grabbing; }
+.row-block .num.num-medium { font-size: 21px; letter-spacing: -.035em; }
+.row-block .num.num-long { font-size: 17px; letter-spacing: -.045em; }
 .day-row.is-dragging { opacity: .58; transform: scale(.985); box-shadow: 0 8px 22px -10px rgba(20, 24, 32, .45); }
 .day-row.drop-before { border-top: 3px solid var(--blue); }
 .day-row.drop-after { border-bottom: 3px solid var(--blue); }
