@@ -581,7 +581,7 @@
       empty.hidden = true;
       wrap.innerHTML = list.map((m) => rowHTML(m)).join('');
     }
-    $('#syncNote').textContent = `共 ${all.length} 条 · 数据保存在本机浏览器 · ${fmtCN(TODAY)} ${weekday(TODAY)}`;
+    $('#syncNote').textContent = `共 ${all.length} 条 · 数据保存在本机 App · ${fmtCN(TODAY)} ${weekday(TODAY)}`;
   }
 
   function renderHeadline(list) {
