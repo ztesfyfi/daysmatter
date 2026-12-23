@@ -23,6 +23,14 @@ jobs:
         with:
           node-version: '22'
 
+      - name: 安装浏览器交互测试环境
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: WebView 页面交互冒烟测试
+        run: node tests/webview-interaction.test.cjs
+
       - name: JavaScript 语法检查
         run: |
           node --check app.js
