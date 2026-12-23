@@ -59,9 +59,15 @@ const { chromium } = require('playwright');
     assert.equal(await initialRows.first().locator('.row-block').evaluate(el => getComputedStyle(el).alignItems),
       'center', 'day count text should be vertically centered inside its colored block');
 
-    // Long-press the first row and drop it after the second row.
+    // The second line is deliberately minimal: date, plus anniversary count only.
+    const rowMeta = await page.locator('#dayList .row-meta').allTextContents();
+    assert.ok(rowMeta.some(text => /周年/.test(text)), 'anniversary rows should show their anniversary count');
+    assert.ok(rowMeta.every(text => !/周[一二三四五六日]|农历|提前|工作日|截止前/.test(text)),
+      'event second line should not contain weekday, lunar or reminder details');
+
+    // Long-press the dedicated handle and drop the first row after the second row.
     const beforeDrag = await page.locator('#dayList .day-row').evaluateAll(rows => rows.map(row => row.dataset.id));
-    const firstBox = await page.locator('#dayList .day-row').nth(0).boundingBox();
+    const firstBox = await page.locator('#dayList .day-row').nth(0).locator('.row-drag-handle').boundingBox();
     const secondBox = await page.locator('#dayList .day-row').nth(1).boundingBox();
     await page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2);
     await page.mouse.down();
