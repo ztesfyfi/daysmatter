@@ -630,24 +630,22 @@
     let cls = isArchived ? 'archived' : passed ? 'past' : n === 0 ? 'today' : isTask ? 'task' : 'future';
     const unit = passed && isTask ? '逾期天' : n === 0 ? '' : isTask ? '工作日' : '天';
 
-    let meta = m.dateText;
-    if (m.kind === 'anniversary' && m.ordinal != null && m.ordinal >= 0) {
-      meta += ` · ${m.ordinal === 0 ? '起点' : '第 ' + m.ordinal + ' 周年'}`;
-    }
-    if (isTask && !isArchived) meta += m.overdue
-      ? ` · 已逾期 ${-m.days} 天`
-      : ` · 剩 ${m.workdaysLeft} 个工作日`;
-
-    const lunarHTML = m.lunarText ? `<span class="dot">·</span><span class="lunar">${esc(m.lunarText)}</span>` : '';
+    const meta = m.dueDate ? fmtCN(m.dueDate) : m.dateText;
+    const anniversaryText = m.kind === 'anniversary' && m.ordinal != null && m.ordinal >= 0
+      ? (m.ordinal === 0 ? '起点' : `第 ${m.ordinal} 周年`)
+      : '';
     const sfx = isArchived ? '' : (passed || (isTask && m.workdaysLeft === 0) ? '已经' : '还有');
+    const numberText = n === 0 && !isArchived ? '今天' : String(n);
+    const numberClass = numberText.length >= 5 ? ' num-long' : numberText.length === 4 ? ' num-medium' : '';
 
     return `<button class="day-row" data-id="${esc(m.id)}">
+      <span class="row-drag-handle" aria-label="长按拖动排序" title="长按拖动排序"><span></span><span></span><span></span></span>
       <span class="row-main">
         <span class="row-name">${esc(m.title)}${sfx ? `<span class="sfx"> ${sfx}</span>` : ''}</span>
-        <span class="row-meta">${esc(meta)}${lunarHTML}</span>
+        <span class="row-meta">${esc(meta)}${anniversaryText ? ` · ${esc(anniversaryText)}` : ''}</span>
       </span>
       <span class="row-block ${cls}">
-        <span class="num">${n === 0 && !isArchived ? '今天' : n}</span>${unit ? `<span class="unit">${unit}</span>` : ''}
+        <span class="num${numberClass}">${esc(numberText)}</span>${unit ? `<span class="unit">${unit}</span>` : ''}
       </span>
     </button>`;
   }
@@ -1676,21 +1674,22 @@
     };
 
     $('#dayList').addEventListener('pointerdown', (e) => {
-      const row = e.target.closest('.day-row');
-      if (!row || e.button !== 0) return;
+      const handle = e.target.closest('.row-drag-handle');
+      const row = handle && handle.closest('.day-row');
+      if (!row || (e.pointerType === 'mouse' && e.button !== 0)) return;
       clearRowDrag();
-      pendingLongPress = { id: row.dataset.id, x: e.clientX, y: e.clientY };
+      pendingLongPress = { id: row.dataset.id, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
       longPressTimer = setTimeout(() => {
         if (!pendingLongPress) return;
         activeRowDrag = { id: pendingLongPress.id, targetId: pendingLongPress.id, after: false };
         row.classList.add('is-dragging');
         if (navigator.vibrate) navigator.vibrate(25);
-      }, 380);
+      }, 420);
     });
 
     document.addEventListener('pointermove', (e) => {
       if (pendingLongPress && !activeRowDrag) {
-        if (Math.hypot(e.clientX - pendingLongPress.x, e.clientY - pendingLongPress.y) > 10) {
+        if (Math.hypot(e.clientX - pendingLongPress.x, e.clientY - pendingLongPress.y) > 14) {
           clearTimeout(longPressTimer);
           longPressTimer = null;
           pendingLongPress = null;
@@ -1700,7 +1699,7 @@
       e.preventDefault();
       const underPointer = document.elementFromPoint(e.clientX, e.clientY);
       const target = underPointer && underPointer.closest('.day-row');
-      $$('#dayList .day-row').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
+      $('#dayList .day-row').forEach((item) => item.classList.remove('drop-before', 'drop-after'));
       if (!target) { activeRowDrag.targetId = null; return; }
       const rect = target.getBoundingClientRect();
       activeRowDrag.targetId = target.dataset.id;
@@ -1728,7 +1727,7 @@
     });
     $('#dayList').addEventListener('click', (e) => {
       const row = e.target.closest('.day-row');
-      if (!row) return;
+      if (!row || e.target.closest('.row-drag-handle')) return;
       if (Date.now() < suppressRowClickUntil) { e.preventDefault(); return; }
       openEditor(row.dataset.id);
     });
