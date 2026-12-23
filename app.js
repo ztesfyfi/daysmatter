@@ -82,6 +82,38 @@
   let ui = { view: 'list', book: 'all', sort: 'soon', timelineRange: 'all', timelineCategory: 'all', timelineQuery: '' };
 
   function load() {
+    // Android builds use app-private SharedPreferences as the authoritative store.
+    // Web localStorage is consulted only once to migrate data from older app versions.
+    if (window.AndroidBridge && typeof window.AndroidBridge.getAppData === 'function') {
+      try {
+        const nativeRaw = window.AndroidBridge.getAppData();
+        if (nativeRaw) return normalizeState(JSON.parse(nativeRaw));
+      } catch (error) {
+        setTimeout(() => toast('App 本机数据无法读取，未覆盖原始数据'), 0);
+        return { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
+      }
+      const legacy = KeduStorage.restoreFrom(() => window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
+      if (legacy.source === 'primary' || legacy.source === 'backup') {
+        try {
+          const migrated = JSON.stringify(legacy.value);
+          if (!window.AndroidBridge.saveAppData(migrated)) {
+            setTimeout(() => toast('旧数据已读取，但迁移到 App 存储失败；请检查设备空间'), 0);
+          }
+          return legacy.value;
+        } catch (error) {
+          setTimeout(() => toast('旧数据迁移失败，未删除原数据'), 0);
+          return legacy.value;
+        }
+      }
+      if (legacy.primaryError || legacy.backupError) {
+        setTimeout(() => toast('旧版本机数据或备份无法读取；未覆盖原始数据'), 0);
+        return { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
+      }
+      const initial = { events: seedEvents(), settings: { ...DEFAULT_SETTINGS }, books: null };
+      try { window.AndroidBridge.saveAppData(JSON.stringify(initial)); } catch (error) { /* first launch */ }
+      return initial;
+    }
+    // Browser-only fallback supports the source interaction test harness; it is not used by the Android app.
     const restored = KeduStorage.restoreFrom(() => window.localStorage, STORE_KEY, BACKUP_KEY, normalizeState);
     if (restored.source === 'primary' || restored.source === 'backup') return restored.value;
     if (restored.primaryError || restored.backupError) {
@@ -94,15 +126,25 @@
   function save() {
     try {
       const next = JSON.stringify(state);
-      const result = KeduStorage.persist(window.localStorage, STORE_KEY, BACKUP_KEY, next);
-      if (!result.ok) {
-        state = JSON.parse(lastSavedState);
-        toast('无法写入本机存储，已撤销本次修改；请检查设备空间或存储权限');
-        return false;
-      }
-      lastSavedState = next;
-      if (!result.backupUpdated && result.error) {
-        toast('数据已保存，但旧数据备份未能更新；建议立即导出 JSON 备份');
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveAppData === 'function') {
+        if (!window.AndroidBridge.saveAppData(next)) {
+          state = JSON.parse(lastSavedState);
+          toast('无法写入 App 本机数据，已撤销本次修改；请检查设备空间');
+          return false;
+        }
+        lastSavedState = next;
+      } else {
+        // Browser-only fallback for automated source tests; Android uses SharedPreferences above.
+        const result = KeduStorage.persist(window.localStorage, STORE_KEY, BACKUP_KEY, next);
+        if (!result.ok) {
+          state = JSON.parse(lastSavedState);
+          toast('无法写入本机存储，已撤销本次修改；请检查设备空间或存储权限');
+          return false;
+        }
+        lastSavedState = next;
+        if (!result.backupUpdated && result.error) {
+          toast('数据已保存，但旧数据备份未能更新；建议立即导出 JSON 备份');
+        }
       }
       syncNativeReminders();
       return true;
