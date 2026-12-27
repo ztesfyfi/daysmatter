@@ -1108,6 +1108,11 @@
       }
     }
 
+    // 置顶采用单选语义：新置顶项自动取消其他事件的置顶。
+    if (base.pinned) {
+      state.events.forEach((ev) => { ev.pinned = false; });
+    }
+
     if (editing) {
       Object.assign(editing, base, { createdAt: editing.createdAt || Date.now() });
     } else {
