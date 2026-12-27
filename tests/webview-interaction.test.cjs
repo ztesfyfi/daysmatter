@@ -91,6 +91,7 @@ const { chromium } = require('playwright');
     const date = target.getFullYear() + '-' + String(target.getMonth() + 1).padStart(2, '0')
       + '-' + String(target.getDate()).padStart(2, '0');
     await page.locator('#fDate').fill(date);
+    await page.locator('#fPinned').check();
     await page.locator('#editForm button[type="submit"]').click();
     await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
     assert.match(await page.locator('#dayList').innerText(), /自动化交互验证/,
@@ -105,6 +106,27 @@ const { chromium } = require('playwright');
       'app did not finish startup after reload: ' + JSON.stringify({ pageErrors, consoleErrors, failedRequests }));
     assert.match(await page.locator('#dayList').innerText(), /自动化交互验证/,
       'saved countdown should persist after reload');
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化交互验证' }).click();
+    assert.equal(await page.locator('#fPinned').isChecked(), true,
+      'the selected event should retain its pinned state after reload');
+    await page.keyboard.press('Escape');
+
+    // Pin a second event: the previous event must be automatically unpinned.
+    await page.locator('#btnAddTop').click();
+    await page.locator('#kindSeg [data-kind="countdown"]').click();
+    await page.locator('#fTitle').fill('自动化置顶互斥验证');
+    const secondTarget = new Date(Date.now() + 12 * 86400000);
+    const secondDate = secondTarget.getFullYear() + '-' + String(secondTarget.getMonth() + 1).padStart(2, '0')
+      + '-' + String(secondTarget.getDate()).padStart(2, '0');
+    await page.locator('#fDate').fill(secondDate);
+    await page.locator('#fPinned').check();
+    await page.locator('#editForm button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化交互验证' }).click();
+    assert.equal(await page.locator('#fPinned').isChecked(), false,
+      'pinning a later event must automatically unpin the earlier event');
+    await page.keyboard.press('Escape');
+
     // Edit the persisted countdown and verify the updated title is rendered.
     await page.locator('#dayList .day-row').filter({ hasText: '自动化交互验证' }).click();
     assert.equal(await page.locator('#editModal').isVisible(), true, 'clicking a row should open its editor');
