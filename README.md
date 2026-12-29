@@ -34,9 +34,13 @@
 - 由于 1.0.3 使用新的签名证书，旧版安装用户需要先在旧 App 内导出 JSON 备份，再卸载旧版、安装新版本并导入备份；后续版本可直接覆盖升级
 - 首次安装需在系统里允许「安装未知来源应用」
 
-## 应用图标\n\n新图标以**倒数刻度盘**为主体：深蓝渐变底色、环形刻度、黄色进度弧与星点，中心以醒目的数字符号表达倒数主题。图标为 Android 自适应图标，并提供旧版启动器兼容资源；传统图标底板圆角已收敛至 10dp，避免视觉上过度圆润。\n\n## 自己构建 APK
+## 应用图标
 
-不依赖 Gradle：直接用 `aapt2` + `javac` + `d8` + `zipalign` + `apksigner`，直接用 Android SDK 工具链构建。
+新图标以**倒数刻度盘**为主体：深蓝渐变底色、环形刻度、黄色进度弧与星点，中心以醒目的数字符号表达倒数主题。图标为 Android 自适应图标，并提供旧版启动器兼容资源；传统图标底板圆角已收敛至 10dp，避免视觉上过度圆润。
+
+## 自己构建 APK
+
+不依赖 Gradle：使用 Android SDK 的 `aapt2`、`javac`、`d8`、`zipalign` 和 `apksigner` 构建。
 
 前置：JDK 17+、Android SDK
 
@@ -48,7 +52,7 @@ sdkmanager "platforms;android-34" "build-tools;35.0.0"
 
 ```bash
 export ANDROID_SDK_ROOT=/path/to/android-sdk
-./android/build.sh            # 输出 `dist/kedu-1.0.3.apk`
+./android/build.sh            # 输出 dist/kedu-1.0.3.apk
 ```
 
 > 注意：`build-tools;34.0.0` 自带的 d8（R8 8.2.2）在处理本工程的匿名内部类时会内部 NPE，脚本默认用 `35.0.0`，也可用 `BT_VER=...` 覆盖。
@@ -57,7 +61,7 @@ APK 工作流支持手动触发用于构建验证；推送 `v*` 标签时会自�
 
 ### 签名安全与旧版迁移
 
-旧版签名密钥及口令曾出现在公开仓库中，必须视为永久泄露，不再用于新版本发布。本分支移除当前版本树中的旧密钥文件，APK 构建改为从 GitHub Actions Secrets 临时取出新密钥；密钥不会写入仓库或构建产物。
+旧版签名密钥及口令曾出现在公开仓库中，必须视为永久泄露，不再用于新版本发布。当前版本树已移除旧密钥文件，APK 构建改为从 GitHub Actions Secrets 临时取出新密钥；密钥不会写入仓库或构建产物。
 
 首次启用新签名前，仓库管理员需要在 **Settings → Secrets and variables → Actions** 添加以下 3 项 Repository secrets：
 
