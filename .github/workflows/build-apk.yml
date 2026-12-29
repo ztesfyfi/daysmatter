@@ -27,7 +27,7 @@ jobs:
       - name: 准备 Android SDK 组件
         run: |
           set -euo pipefail
-          SDK="\${ANDROID_SDK_ROOT:-\${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "SDK=$SDK"
           export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
           SDKMANAGER="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
@@ -38,9 +38,9 @@ jobs:
 
       - name: 构建
         env:
-          KEDU_KEYSTORE_BASE64: \${{ secrets.KEDU_KEYSTORE_BASE64 }}
-          KEDU_KEYSTORE_PASSWORD: \${{ secrets.KEDU_KEYSTORE_PASSWORD }}
-          KEDU_KEY_ALIAS: \${{ secrets.KEDU_KEY_ALIAS }}
+          KEDU_KEYSTORE_BASE64: ${{ secrets.KEDU_KEYSTORE_BASE64 }}
+          KEDU_KEYSTORE_PASSWORD: ${{ secrets.KEDU_KEYSTORE_PASSWORD }}
+          KEDU_KEY_ALIAS: ${{ secrets.KEDU_KEY_ALIAS }}
         run: |
           chmod +x android/build.sh
           BT_VER=35.0.0 PLATFORM=android-34 ./android/build.sh
@@ -49,7 +49,7 @@ jobs:
 
       - name: 校验签名与对齐
         run: |
-          SDK="\${ANDROID_SDK_ROOT:-\${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           set -euo pipefail
           APK="dist/kedu-1.0.3.apk"
           "$SDK/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
