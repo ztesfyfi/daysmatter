@@ -11,7 +11,7 @@
         android:fillColor="@android:color/transparent"
         android:strokeColor="#5598FF"
         android:strokeWidth="22"
-        android:pathData="M256,78a178,178 0,1 0,0.1 0" />
+        android:pathData="M256,78 A178,178 0 1,1 256,434 A178,178 0 1,1 256,78" />
     <path
         android:fillColor="@android:color/transparent"
         android:strokeColor="#FFE05A"
