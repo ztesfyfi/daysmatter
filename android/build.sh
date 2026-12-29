@@ -6,7 +6,7 @@
 # 前置：JDK 17+ 与 Android SDK
 #   sdkmanager "platforms;android-34" "build-tools;34.0.0"
 # 用法：
-#   ./build.sh                    # 输出 ../dist/kedu-1.0.2.apk
+#   ./build.sh                    # 输出 ../dist/kedu-1.0.3.apk
 #   ANDROID_SDK_ROOT=/path ./build.sh
 # ============================================================
 set -euo pipefail
@@ -23,7 +23,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"   # android/
 WEB="$(cd "$HERE/.." && pwd)"           # 仓库根目录（Web 资源所在）
 OUT="$HERE/build"
 DIST="$WEB/dist"
-NAME="${NAME:-kedu-1.0.2.apk}"
+NAME="${NAME:-kedu-1.0.3.apk}"
 
 # Release signing material is injected at runtime from GitHub Actions Secrets.
 : "${KEDU_KEYSTORE_BASE64:?Missing KEDU_KEYSTORE_BASE64 secret}"
