@@ -1,17 +1,10 @@
 name: build-apk
 
 on:
-  # APK builds are manual only; source validation does not generate APK artifacts.
   workflow_dispatch:
-  # Allow a one-time build when this workflow is updated on main.
   push:
-    branches: [main]
-    paths:
-      - .github/workflows/build-apk.yml
-      - app.js
-      - styles.css
-      - index.html
-      - android/**
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
@@ -31,27 +24,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # GitHub 的 ubuntu runner 已预装 Android SDK，无需 android-actions/setup-android：
-      # 该 action v3 会执行 `sdkmanager tools`，而该包已被 Google 移除，必然失败。
       - name: 准备 Android SDK 组件
         run: |
           set -euo pipefail
-          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDK="\${ANDROID_SDK_ROOT:-\${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "SDK=$SDK"
           export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
           SDKMANAGER="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --install "platforms;android-34" "build-tools;35.0.0" || true
-          echo "--- 已装 build-tools ---"; ls "$SDK/build-tools" || true
-          echo "--- 已装 platforms ---";  ls "$SDK/platforms"  || true
-          test -x "$SDK/build-tools/35.0.0/aapt2"      || { echo "缺少 aapt2 (build-tools;35.0.0)"; exit 1; }
-          test -f "$SDK/platforms/android-34/android.jar" || { echo "缺少 android.jar (platforms;android-34)"; exit 1; }
+          test -x "$SDK/build-tools/35.0.0/aapt2" || { echo "缺少 aapt2"; exit 1; }
+          test -f "$SDK/platforms/android-34/android.jar" || { echo "缺少 android.jar"; exit 1; }
 
       - name: 构建
         env:
-          KEDU_KEYSTORE_BASE64: ${{ secrets.KEDU_KEYSTORE_BASE64 }}
-          KEDU_KEYSTORE_PASSWORD: ${{ secrets.KEDU_KEYSTORE_PASSWORD }}
-          KEDU_KEY_ALIAS: ${{ secrets.KEDU_KEY_ALIAS }}
+          KEDU_KEYSTORE_BASE64: \${{ secrets.KEDU_KEYSTORE_BASE64 }}
+          KEDU_KEYSTORE_PASSWORD: \${{ secrets.KEDU_KEYSTORE_PASSWORD }}
+          KEDU_KEY_ALIAS: \${{ secrets.KEDU_KEY_ALIAS }}
         run: |
           chmod +x android/build.sh
           BT_VER=35.0.0 PLATFORM=android-34 ./android/build.sh
@@ -60,9 +49,9 @@ jobs:
 
       - name: 校验签名与对齐
         run: |
-          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDK="\${ANDROID_SDK_ROOT:-\${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           set -euo pipefail
-          APK="dist/kedu-1.0.2.apk"
+          APK="dist/kedu-1.0.3.apk"
           "$SDK/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$SDK/build-tools/35.0.0/zipalign" -c -p -v 4 "$APK"
 
@@ -75,7 +64,7 @@ jobs:
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
-      - name: 打 tag 时发布 Release
+      - name: 发布 GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
