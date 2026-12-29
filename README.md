@@ -87,10 +87,11 @@ APK 工作流支持手动触发用于构建验证；推送 `v*` 标签时会自�
 ├── android/
 │   ├── AndroidManifest.xml
 │   ├── src/.../MainActivity.java   WebView 容器 + 资源映射 + 原生桥
-│   ├── src/.../CountdownWidgetProvider.java  桌面小组件共用逻辑\n│   ├── src/.../CountdownWidget2x2Provider.java  2×2 小组件\n│   ├── src/.../CountdownWidget2x4Provider.java  2×4 小组件\n│   ├── src/.../CountdownWidget2x5Provider.java  2×5 小组件
+│   ├── src/.../CountdownWidgetProvider.java  桌面小组件共用逻辑
+│   ├── src/.../CountdownWidget2x2Provider.java  2×2 小组件
+│   ├── src/.../CountdownWidget2x4Provider.java  2×4 小组件
+│   ├── src/.../CountdownWidget2x5Provider.java  2×5 小组件
 │   ├── res/                       图标、主题、字符串
-│   ├── tools/make_icons.py        纯 Python 生成各密度图标
-│   ├── keystore/                  自签名密钥库
 │   └── build.sh                   构建脚本
 ├── dist/                 构建输出目录（不提交签名 APK）
 ├── docs/screenshots/
