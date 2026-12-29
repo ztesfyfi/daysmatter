@@ -25,6 +25,29 @@ OUT="$HERE/build"
 DIST="$WEB/dist"
 NAME="${NAME:-kedu-1.0.2.apk}"
 
+# Release signing material is injected at runtime from GitHub Actions Secrets.
+: "${KEDU_KEYSTORE_BASE64:?Missing KEDU_KEYSTORE_BASE64 secret}"
+: "${KEDU_KEYSTORE_PASSWORD:?Missing KEDU_KEYSTORE_PASSWORD secret}"
+: "${KEDU_KEY_ALIAS:?Missing KEDU_KEY_ALIAS secret}"
+SIGNING_TMP="$(mktemp -d)"
+chmod 700 "$SIGNING_TMP"
+trap 'rm -rf "$SIGNING_TMP"' EXIT
+SIGNING_KEYSTORE_FILE="$SIGNING_TMP/release.jks"
+python3 - "$SIGNING_KEYSTORE_FILE" <<'PY'
+import base64
+import os
+import pathlib
+import sys
+
+payload = base64.b64decode(os.environ["KEDU_KEYSTORE_BASE64"], validate=True)
+if not payload:
+    raise SystemExit("签名密钥内容为空")
+pathlib.Path(sys.argv[1]).write_bytes(payload)
+PY
+chmod 600 "$SIGNING_KEYSTORE_FILE"
+test -s "$SIGNING_KEYSTORE_FILE" || { echo "签名密钥解码失败" >&2; exit 1; }
+
+
 if [ ! -x "$BT/aapt2" ]; then
   echo "找不到 aapt2：$BT/aapt2" >&2
   echo "先安装：sdkmanager \"platforms;$PLATFORM\" \"build-tools;$BT_VER\"" >&2
@@ -85,14 +108,15 @@ PY
 
 echo "[7/7] 签名"
 "$BT/apksigner" sign \
-  --ks "$HERE/keystore/kedu-release.jks" \
-  --ks-pass "pass:${KS_PASS:-kedu2026}" \
-  --key-pass "pass:${KS_PASS:-kedu2026}" \
-  --ks-key-alias kedu \
+  --ks "$SIGNING_KEYSTORE_FILE" \
+  --ks-type JKS \
+  --ks-pass "pass:$KEDU_KEYSTORE_PASSWORD" \
+  --key-pass "pass:$KEDU_KEYSTORE_PASSWORD" \
+  --ks-key-alias "$KEDU_KEY_ALIAS" \
   --min-sdk-version 24 \
   --out "$DIST/$NAME" "$OUT/aligned.apk"
 
-"$BT/apksigner" verify --print-certs "$DIST/$NAME" | head -4
+"$BT/apksigner" verify --print-certs "$DIST/$NAME"
 echo
 python3 - "$DIST/$NAME" <<'PY'
 import sys, zipfile
