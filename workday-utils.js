@@ -48,7 +48,7 @@
         if (workdayCN && workdayCN.holidays[date.getFullYear()]) {
           if (workdayCN.isHoliday(key)) return false;
           if (workdayCN.isWorkday(key)) return true;
-        } else if (autoHolidays(date.getFullYear()).has(key)) {
+        } else if (date.getFullYear() <= 2100 && autoHolidays(date.getFullYear()).has(key)) {
           return false;
         }
       }
