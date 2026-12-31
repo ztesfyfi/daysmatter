@@ -34,23 +34,33 @@ const utils = sandbox.window.KeduReminderUtils.create({
 });
 
 state.events.push({id:'countdown-1',title:'旅行',kind:'countdown',date:'2030-01-10',leadDays:2});
-let reminders = utils.collectNativeReminders();
+let payload = utils.collectNativeReminders();
+let reminders = payload.items;
 assert.equal(reminders.length,2,'countdown must create a lead reminder and a due-day reminder');
 assert.deepEqual(Array.from(reminders, x=>x.localDate).sort(),['2030-01-08','2030-01-10']);
 assert.equal(new Set(reminders.map(x=>x.requestCode)).size,2,'request codes must be unique');
 assert.ok(reminders.every(x=>x.title==='刻度 · 旅行'));
+assert.equal(payload.version,2,'native reminder payload must be versioned');
+
 
 state.events.push({id:'task-1',title:'交付',kind:'task',taskRule:'custom',date:'2030-01-15',leadWorkdays:2});
-reminders = utils.collectNativeReminders();
+payload = utils.collectNativeReminders();
+reminders = payload.items;
 assert.ok(reminders.some(x=>x.body.startsWith('工作事务今天截止：')), 'task must get a distinct due-day reminder');
 
 state.events.push({id:'task-daily',title:'每日巡检',kind:'task',taskRule:'daily',date:'2030-01-02',leadWorkdays:1});
 reminders = utils.collectNativeReminders();
 assert.equal(reminders.filter(x=>x.title==='刻度 · 每日巡检').length,28,
   'daily recurring task must schedule lead and due reminders for the next fourteen daily cycles');
+assert.ok(reminders.filter(x=>x.title==='刻度 · 每日巡检').every(x=>
+  x.recurrence && x.recurrence.version===1 && x.recurrence.rule==='daily' && x.key),
+  'recurring alarms must retain stable semantic keys and recurrence descriptors');
+assert.ok(payload.calendar && payload.calendar.version===1,
+  'recurring alarm payload must carry a workday calendar snapshot');
+
 
 settings.notificationsEnabled = false;
-assert.equal(utils.collectNativeReminders().length,0, 'disabled notifications must produce no alarms');
+assert.equal(utils.collectNativeReminders().items.length,0, 'disabled notifications must produce no alarms');
 
 
 current = new Date(2030,0,1,10,0,0);
@@ -65,7 +75,7 @@ const blockedWriteUtils = sandbox.window.KeduReminderUtils.create({
   workdaysBefore:(d,n)=>addDays(d,-n),quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3),
   quarterEnd:(y,q)=>new Date(y,q*3,0), nextTaskOccurrences: taskCycles.nextOccurrences
 });
-const firstCatchup = blockedWriteUtils.collectNativeReminders()[0].at;
+const firstCatchup = blockedWriteUtils.collectNativeReminders().items[0].at;
 const secondCatchup = blockedWriteUtils.collectNativeReminders()[0].at;
 assert.equal(secondCatchup,firstCatchup,'same-day catch-up must remain stable when storage writes fail');
 
@@ -78,7 +88,7 @@ const blockedReadUtils = sandbox.window.KeduReminderUtils.create({
   workdaysBefore:(d,n)=>addDays(d,-n),quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3),
   quarterEnd:(y,q)=>new Date(y,q*3,0)
 });
-const firstReadFailureCatchup = blockedReadUtils.collectNativeReminders()[0].at;
+const firstReadFailureCatchup = blockedReadUtils.collectNativeReminders().items[0].at;
 const secondReadFailureCatchup = blockedReadUtils.collectNativeReminders()[0].at;
 assert.equal(secondReadFailureCatchup,firstReadFailureCatchup,'same-day catch-up must remain stable when storage reads fail');
 
