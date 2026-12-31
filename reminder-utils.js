@@ -7,7 +7,7 @@
       getState, getToday, getCurrentDate, getNow, getActiveEvents, getStorage,
       startOfDay, toISO, fromISO, addDays, dayDiff, fmtCN,
       lunarOccurrence, solarOccurrence, lastWorkdayOnOrBefore,
-      workdaysBefore, quarterOf, quarterEnd
+      workdaysBefore, quarterOf, quarterEnd, nextTaskOccurrences
     } = deps;
     const sameDayReminderTimes = new Map();
 
@@ -86,15 +86,11 @@
           const due = lastWorkdayOnOrBefore(fromISO(ev.date));
           if (due >= today) add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'custom');
         } else {
-          for (let offset = 0; offset < 8; offset++) {
-            let year = today.getFullYear();
-            let quarter = quarterOf(today) + offset;
-            while (quarter > 4) { quarter -= 4; year++; }
-            const end = quarterEnd(year, quarter);
-            const due = lastWorkdayOnOrBefore(end);
-            if (due < today) continue;
-            add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'q' + year + quarter);
-          }
+          const horizon = { daily: 14, weekly: 12, monthly: 12, quarter: 8, yearly: 6 }[ev.taskRule] || 8;
+          const upcoming = nextTaskOccurrences(ev, today, horizon);
+          upcoming.forEach((due, index) => {
+            add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index);
+          });
         }
       }
       const usedCodes = new Set();

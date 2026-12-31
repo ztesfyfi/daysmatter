@@ -10,7 +10,7 @@
       const passed = isTask ? !!m.overdue : m.days < 0;
       const n = isTask ? (passed ? -m.days : Math.max(0, m.workdaysLeft || 0)) : Math.abs(m.days);
       let cls = isArchived ? 'archived' : passed ? 'past' : n === 0 ? 'today' : isTask ? 'task' : 'future';
-      const unit = passed && isTask ? '逾期天' : n === 0 ? '' : isTask ? '工作日' : '天';
+      const unit = passed && isTask ? '逾期天' : n === 0 ? '' : isTask ? (m.ev.taskRule === 'daily' ? '天' : '工作日') : '天';
 
       const meta = m.dueDate ? fmtCN(m.dueDate) : m.dateText;
       const anniversaryText = m.kind === 'anniversary' && m.ordinal != null && m.ordinal >= 0

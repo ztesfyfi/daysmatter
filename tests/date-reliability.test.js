@@ -8,7 +8,7 @@ const html = fs.readFileSync('index.html', 'utf8');
 const css = fs.readFileSync('styles.css', 'utf8');
 const reminder = fs.readFileSync('reminder-utils.js', 'utf8');
 
-assert.match(eventModel, /m\.overdue = m\.days < 0/, 'past-due work tasks must have an explicit overdue state');
+assert.match(eventModel, /m\.overdue = ev\.taskRule === 'custom' && m\.days < 0/, 'one-time work tasks must retain overdue state while recurring tasks advance to the next cycle');
 assert.match(eventModel, /m\.bigText = '已逾期 ' \+ \(-m\.days\) \+ ' 天'/, 'overdue tasks must not display today-due text');
 assert.match(eventModel, /LunarCN\.solarToLunar\(occ\.date/, 'solar anniversaries must convert Gregorian dates to lunar dates');
 assert.match(eventModel, /lastYear = ev\.calendar === 'lunar' \? LUNAR_MAX : firstYear \+ 100/, 'anniversary search must not stop after four years');

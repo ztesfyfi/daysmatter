@@ -57,7 +57,8 @@ const model = sandbox.window.KeduEventModel.create({
   lastWorkdayOnOrBefore: (date) => startOfDay(date),
   workdaysBetween,
   workdaysBefore,
-  startOfDay
+  startOfDay,
+  nextTaskDue: (ev) => fromISO(ev.date)
 });
 
 const today = new Date(2030, 0, 1);
@@ -84,6 +85,17 @@ const task = model.buildModel({
 assert.equal(task.overdue, true);
 assert.equal(task.bigText, '已逾期 2 天');
 assert.equal(task.stateKind, 'done');
+
+const recurring = model.buildModel({
+  id: 'daily', title: '每日巡檢', kind: 'task', taskRule: 'daily',
+  date: '2030-01-03', leadWorkdays: 1, category: '工作'
+}, today);
+assert.equal(toISO(recurring.dueDate), '2030-01-03');
+assert.equal(recurring.overdue, false);
+assert.match(recurring.leadText, /每天/);
+assert.equal(recurring.workdaysLeft, 2, 'daily task countdown must use calendar days');
+assert.equal(recurring.daysUnit, '天');
+assert.match(recurring.stateText, /1 天后开始提醒/);
 
 const quarter = model.currentQuarter(today);
 assert.equal(quarter.q, 1);

@@ -226,14 +226,18 @@
 
       <div class="kind-panel" data-panel="task" hidden>
         <div class="field">
-          <span class="label">触发方式</span>
-          <div class="segmented segmented-sm" id="taskSeg">
-            <button type="button" data-rule="quarter" class="active">每季度末</button>
-            <button type="button" data-rule="custom">指定日期</button>
-          </div>
+          <label for="taskSeg">周期</label>
+          <select id="taskSeg" class="mini-select">
+            <option value="daily">每天</option>
+            <option value="weekly">每周</option>
+            <option value="monthly">每月</option>
+            <option value="quarter">每季度</option>
+            <option value="yearly">每年</option>
+            <option value="custom">指定日期（一次）</option>
+          </select>
         </div>
-        <p class="hint" id="quarterHint">季度末（3/31、6/30、9/30、12/31）自动顺延到最近工作日，在截止前 N 个工作日提醒。</p>
-        <div class="field" id="taskDateField" hidden><label for="fTaskDate">截止日期</label><input type="date" id="fTaskDate"></div>
+        <p class="hint" id="quarterHint">按所选周期自动计算下一次截止日。</p>
+        <div class="field" id="taskDateField" hidden><label for="fTaskDate" id="fTaskDateLabel">首次截止日期</label><input type="date" id="fTaskDate"></div>
       </div>
 
       <div class="field" id="leadField">
@@ -403,7 +407,7 @@
         <h3>三种记录</h3>
         <p class="set-desc"><b>纪念日 / 周年</b>：每年重复，支持公历与农历，自动算「第 N 周年」，小月没有三十时按廿九。<br>
         <b>倒数日</b>：一次性目标日，到期后显示「已经 N 天」。<br>
-        <b>工作事务</b>：按季度末或指定日期，提前 N 个工作日提醒，自动跳过周末与法定节假日。</p>
+        <b>工作事务</b>：可选每天、每周、每月、每季度、每年周期，也可指定日期执行一次；按截止日前 N 个工作日提醒。</p>
       </section>
       <section class="set-block">
         <h3>季度末怎么算</h3>
@@ -426,6 +430,7 @@
 <script src="lunar.js"></script>
 <script src="workday-data.js"></script>
 <script src="workday-utils.js"></script>
+<script src="task-cycle-utils.js"></script>
 <script src="event-model.js"></script>
 <script src="event-renderer.js"></script>
   <script src="reminder-utils.js"></script>

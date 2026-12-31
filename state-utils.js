@@ -54,11 +54,11 @@
           throw new Error('提前提醒天数无效：' + ev.title);
         }
         if (ev.kind === 'task') {
-          if (!['quarter', 'custom'].includes(ev.taskRule)) {
+          if (!['daily', 'weekly', 'monthly', 'quarter', 'yearly', 'custom'].includes(ev.taskRule)) {
             throw new Error('工作事务规则无效：' + ev.title);
           }
-          if (ev.taskRule === 'custom' && !isValidISODate(ev.date)) {
-            throw new Error('工作事务截止日期无效：' + ev.title);
+          if (ev.taskRule !== 'quarter' && !isValidISODate(ev.date)) {
+            throw new Error('工作事务首次截止日期无效：' + ev.title);
           }
           if (ev.leadWorkdays != null &&
               (!Number.isInteger(Number(ev.leadWorkdays)) || Number(ev.leadWorkdays) < 0 || Number(ev.leadWorkdays) > 10)) {

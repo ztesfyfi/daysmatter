@@ -6,7 +6,7 @@
     const {
       CAT_COLORS, LUNAR_MAX, LunarCN, daysInSolarMonth, dayDiff,
       fmtCN, weekday, addDays, fromISO, lastWorkdayOnOrBefore,
-      workdaysBetween, workdaysBefore, startOfDay
+      workdaysBetween, workdaysBefore, startOfDay, nextTaskDue
     } = deps;
 
   function quarterOf(date) {
@@ -117,21 +117,29 @@
       let deadline;
       if (ev.taskRule === 'quarter') {
         deadline = currentQuarter(today).deadline;
-        m.dateText = `${fmtCN(deadline)} · ${weekday(deadline)}`;
         m.leadText = `季末前 ${ev.leadWorkdays || 0} 个工作日提醒`;
-        const lunar = LunarCN.solarToLunar(deadline.getFullYear(), deadline.getMonth() + 1, deadline.getDate());
-        if (lunar) m.lunarText = LunarCN.describe(lunar.year, lunar.month, lunar.day, lunar.isLeap);
-      } else {
-        deadline = fromISO(ev.date);
-        deadline = lastWorkdayOnOrBefore(deadline);
-        m.dateText = `${fmtCN(deadline)} · ${weekday(deadline)}`;
+      } else if (ev.taskRule === 'custom') {
+        deadline = lastWorkdayOnOrBefore(fromISO(ev.date));
         m.leadText = `截止前 ${ev.leadWorkdays || 0} 个工作日提醒`;
+      } else {
+        deadline = nextTaskDue(ev, today) || fromISO(ev.date);
+        const cadence = { daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' }[ev.taskRule] || '周期';
+        m.leadText = `${cadence} · 提前 ${ev.leadWorkdays || 0} 个工作日提醒`;
       }
+      if (!deadline || Number.isNaN(deadline.getTime())) {
+        m.dateText = '周期日期无效';
+        m.bigText = '—';
+        m.sort = 9e9;
+        return m;
+      }
+      m.dateText = `${fmtCN(deadline)} · ${weekday(deadline)}`;
+      const lunar = LunarCN.solarToLunar(deadline.getFullYear(), deadline.getMonth() + 1, deadline.getDate());
+      if (lunar) m.lunarText = LunarCN.describe(lunar.year, lunar.month, lunar.day, lunar.isLeap);
       m.dueDate = deadline;
       m.days = dayDiff(today, deadline);
-      m.overdue = m.days < 0;
-      m.workdaysLeft = m.overdue ? 0 : workdaysBetween(today, deadline);
-      m.daysUnit = '个工作日';
+      m.overdue = ev.taskRule === 'custom' && m.days < 0;
+      m.workdaysLeft = m.overdue ? 0 : (ev.taskRule === 'daily' ? Math.max(0, m.days) : workdaysBetween(today, deadline));
+      m.daysUnit = ev.taskRule === 'daily' ? '天' : '个工作日';
       m.startDate = workdaysBefore(deadline, ev.leadWorkdays || 0);
     }
 
@@ -161,14 +169,16 @@
       m.stateText = '今天'; m.stateKind = 'active';
     } else if (m.active) {
       m.stateText = ev.kind === 'task'
-        ? `还剩 ${m.workdaysLeft} 个工作日`
+        ? (ev.taskRule === 'daily' ? `还剩 ${m.days} 天` : `还剩 ${m.workdaysLeft} 个工作日`)
         : `还剩 ${m.days} 天`;
       m.stateKind = 'active';
     } else if (m.days > 0 && dayDiff(today, m.startDate) <= 7 && dayDiff(today, m.startDate) > 0) {
       m.stateText = `${dayDiff(today, m.startDate)} 天后开始提醒`;
       m.stateKind = 'soon';
     } else {
-      m.stateText = ev.kind === 'task' ? `还有 ${m.workdaysLeft} 个工作日` : `还有 ${m.days} 天`;
+      m.stateText = ev.kind === 'task'
+        ? (ev.taskRule === 'daily' ? `还有 ${m.days} 天` : `还有 ${m.workdaysLeft} 个工作日`)
+        : `还有 ${m.days} 天`;
       m.stateKind = 'idle';
     }
 
