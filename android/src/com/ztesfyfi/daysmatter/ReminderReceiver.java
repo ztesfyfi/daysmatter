@@ -25,6 +25,9 @@ public class ReminderReceiver extends BroadcastReceiver {
             // Mark only after NotificationManager accepts the notification. If permission
             // is missing or notify fails, a later app sync can retry the catch-up alarm.
             markFired(context, firedKey);
+            // Advance only after the notification was accepted. The duplicate exact/
+            // inexact delivery sees the fired marker and exits before reaching here.
+            ReminderScheduler.advanceRecurring(context, firedKey);
         }
     }
 
