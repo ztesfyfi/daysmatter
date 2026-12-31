@@ -19,6 +19,7 @@ public final class ReminderScheduler {
     public static final String CHANNEL_ID = "countdown_reminders";
     private static final String PREFS = "countdown_reminder_store";
     private static final String KEY = "alarms";
+    private static final String CALENDAR_KEY = "recurrence_calendar_v1";
     private static final String TAG = "ReminderScheduler";
     private ReminderScheduler() {}
 
@@ -53,7 +54,17 @@ public final class ReminderScheduler {
     }
 
     private static synchronized void replaceInternal(Context context, String json, boolean preservePendingCatchup) throws Exception {
-        JSONArray next = new JSONArray(json);
+        JSONObject payload = null;
+        JSONArray next;
+        JSONObject nextCalendar = null;
+        try {
+            payload = new JSONObject(json);
+            next = payload.optJSONArray("items");
+            if (next == null) next = new JSONArray();
+            nextCalendar = payload.optJSONObject("calendar");
+        } catch (org.json.JSONException legacyArray) {
+            next = new JSONArray(json);
+        }
         JSONArray previous = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"));
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) throw new IllegalStateException("AlarmManager 不可用");
@@ -116,7 +127,10 @@ public final class ReminderScheduler {
                 cancel(context, am, old.optInt("requestCode"));
             }
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, accepted.toString()).apply();
+        android.content.SharedPreferences.Editor saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY, accepted.toString())
+                .putString(CALENDAR_KEY, nextCalendar == null ? "{}" : nextCalendar.toString());
+        if (!saved.commit()) throw new IllegalStateException("无法持久化原生提醒计划");
     }
 
     private static boolean scheduleItem(Context context, AlarmManager am, JSONObject item) throws Exception {
@@ -168,6 +182,8 @@ public final class ReminderScheduler {
         intent.putExtra("body", item.optString("body", "今天有一件值得记住的事"));
         intent.putExtra("notificationId", code);
         intent.putExtra("firedKey", firedKey);
+        JSONObject recurrence = item.optJSONObject("recurrence");
+        if (recurrence != null) intent.putExtra("recurrence", recurrence.toString());
         return PendingIntent.getBroadcast(context, code, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -181,6 +197,102 @@ public final class ReminderScheduler {
                     PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
             if (pi != null) { am.cancel(pi); pi.cancel(); }
         }
+    }
+
+
+    /**
+     * Consumes the delivered occurrence and persists/schedules the next one.
+     * The updated plan is committed before AlarmManager is touched, so a failed
+     * scheduling attempt remains recoverable by restore() after a system event.
+     */
+    static synchronized void advanceRecurring(Context context, String firedKey) {
+        if (firedKey == null || firedKey.isEmpty()) return;
+        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        try {
+            JSONArray saved = new JSONArray(prefs.getString(KEY, "[]"));
+            JSONObject current = null;
+            int currentIndex = -1;
+            for (int i = 0; i < saved.length(); i++) {
+                JSONObject item = saved.optJSONObject(i);
+                if (item != null && firedKey.equals(item.optString("key", ""))) {
+                    current = item;
+                    currentIndex = i;
+                    break;
+                }
+            }
+            if (current == null) return;
+            JSONObject recurrence = current.optJSONObject("recurrence");
+            if (recurrence == null || recurrence.optInt("version", 0) != 1) return;
+
+            JSONObject calendar = new JSONObject(prefs.getString(CALENDAR_KEY, "{}"));
+            String rule = recurrence.optString("rule", "");
+            String due = NativeRecurringReminder.nextDue(rule,
+                    recurrence.optString("anchorDate", ""),
+                    recurrence.optString("currentDueDate", ""), calendar);
+            if (due.compareTo("2100-12-31") > 0) return;
+            String phase = recurrence.optString("phase", "lead");
+            int leadWorkdays = recurrence.optInt("leadWorkdays", 0);
+            String fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendar);
+
+            JSONObject next = new JSONObject(current.toString());
+            JSONObject nextRecurrence = new JSONObject(recurrence.toString());
+            nextRecurrence.put("currentDueDate", due);
+            next.put("recurrence", nextRecurrence);
+            String nextKey = recurrence.optString("eventId", "") + "|" + rule + "|"
+                    + phase + "|" + due + "|" + fireDate;
+            next.put("key", nextKey);
+            int code = requestCode(nextKey);
+            java.util.HashSet<Integer> used = new java.util.HashSet<>();
+            for (int i = 0; i < saved.length(); i++) {
+                if (i == currentIndex) continue;
+                JSONObject item = saved.optJSONObject(i);
+                if (item != null) used.add(item.optInt("requestCode"));
+            }
+            while (used.contains(code)) code = code >= 0x7fffffff ? 1 : code + 1;
+            next.put("requestCode", code);
+            next.put("localDate", fireDate);
+            next.put("at", localTimestamp(fireDate,
+                    current.optInt("localHour", 9), current.optInt("localMinute", 0)));
+            if (next.optLong("at", 0L) <= System.currentTimeMillis()) {
+                next.put("at", System.currentTimeMillis() + 60L * 1000L);
+            }
+            String dateText = due.substring(0, 4) + "年" + Integer.parseInt(due.substring(5, 7))
+                    + "月" + Integer.parseInt(due.substring(8, 10)) + "日";
+            next.put("body", "due".equals(phase)
+                    ? "工作事务今天截止：" + dateText : "工作事务截止日：" + dateText);
+
+            JSONArray replacement = new JSONArray();
+            for (int i = 0; i < saved.length(); i++) {
+                if (i != currentIndex) replacement.put(saved.getJSONObject(i));
+            }
+            replacement.put(next);
+            if (!prefs.edit().putString(KEY, replacement.toString()).commit()) {
+                throw new IllegalStateException("无法保存下一次周期提醒");
+            }
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) throw new IllegalStateException("AlarmManager 不可用");
+            scheduleItem(context, am, next);
+        } catch (Exception failure) {
+            Log.e(TAG, "Failed to advance recurring reminder", failure);
+        }
+    }
+
+    private static long localTimestamp(String date, int hour, int minute) throws Exception {
+        JSONObject value = new JSONObject();
+        value.put("localDate", date);
+        value.put("localHour", hour);
+        value.put("localMinute", minute);
+        return rebaseLocalTime(value);
+    }
+
+    private static int requestCode(String value) {
+        int hash = 0x811c9dc5;
+        for (int i = 0; i < value.length(); i++) {
+            hash ^= value.charAt(i);
+            hash *= 0x01000193;
+        }
+        int code = hash & 0x7fffffff;
+        return code == 0 ? 1 : code;
     }
 
     private static long rebaseLocalTime(JSONObject item) {
