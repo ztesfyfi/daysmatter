@@ -1,0 +1,12 @@
+const assert = require('node:assert/strict');
+const date = require('../date-utils');
+assert.equal(date.toISO(new Date(2026, 0, 2)), '2026-01-02');
+assert.equal(date.toISO(date.fromISO('2024-02-29')), '2024-02-29');
+assert.equal(date.dayDiff(new Date(2024, 1, 28), new Date(2024, 2, 1)), 2);
+assert.equal(date.daysInSolarMonth(2024, 2), 29);
+assert.equal(date.daysInSolarMonth(2025, 2), 28);
+assert.equal(date.toISO(date.addDays(new Date(2024, 1, 28), 2)), '2024-03-01');
+assert.equal(date.fmtCN(new Date(2026, 0, 2)), '2026年1月2日');
+assert.equal(date.fmtShort(new Date(2026, 10, 9)), '11月9日');
+assert.equal(date.weekday(new Date(2026, 0, 4)), '周日');
+console.log('date-utils tests passed');
