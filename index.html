@@ -226,14 +226,18 @@
 
       <div class="kind-panel" data-panel="task" hidden>
         <div class="field">
-          <span class="label">触发方式</span>
-          <div class="segmented segmented-sm" id="taskSeg">
-            <button type="button" data-rule="quarter" class="active">每季度末</button>
-            <button type="button" data-rule="custom">指定日期</button>
-          </div>
+          <label for="taskSeg">周期</label>
+          <select id="taskSeg" class="mini-select">
+            <option value="daily">每天</option>
+            <option value="weekly">每周</option>
+            <option value="monthly">每月</option>
+            <option value="quarter">每季度</option>
+            <option value="yearly">每年</option>
+            <option value="custom">指定日期（一次）</option>
+          </select>
         </div>
-        <p class="hint" id="quarterHint">季度末（3/31、6/30、9/30、12/31）自动顺延到最近工作日，在截止前 N 个工作日提醒。</p>
-        <div class="field" id="taskDateField" hidden><label for="fTaskDate">截止日期</label><input type="date" id="fTaskDate"></div>
+        <p class="hint" id="quarterHint">按所选周期自动计算下一次截止日。</p>
+        <div class="field" id="taskDateField" hidden><label for="fTaskDate" id="fTaskDateLabel">首次截止日期</label><input type="date" id="fTaskDate"></div>
       </div>
 
       <div class="field" id="leadField">
