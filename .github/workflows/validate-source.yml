@@ -35,6 +35,8 @@ jobs:
         run: |
           node --check date-utils.js
           node tests/date-utils.test.js
+          node --check task-cycle-utils.js
+          node tests/task-cycle-utils.test.js
           node --check event-model.js
           node tests/event-model.test.js
           node --check reminder-utils.js
