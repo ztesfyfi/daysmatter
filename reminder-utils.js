@@ -7,7 +7,7 @@
       getState, getToday, getCurrentDate, getNow, getActiveEvents, getStorage,
       startOfDay, toISO, fromISO, addDays, dayDiff, fmtCN,
       lunarOccurrence, solarOccurrence, lastWorkdayOnOrBefore,
-      workdaysBefore, quarterOf, quarterEnd, nextTaskOccurrences
+      workdaysBefore, quarterOf, quarterEnd, nextTaskOccurrences, isWorkday
     } = deps;
     const sameDayReminderTimes = new Map();
 
@@ -43,12 +43,34 @@
       return (hash >>> 0) & 0x7fffffff || 1;
     }
 
+    function buildWorkdaySnapshot() {
+      const forceWorkdays = [];
+      const forceHolidays = [];
+      if (typeof isWorkday !== 'function') {
+        return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
+      }
+      const firstYear = getCurrentDate().getFullYear();
+      for (let year = firstYear; year <= 2100; year++) {
+        const cursor = new Date(year, 0, 1);
+        while (cursor.getFullYear() === year) {
+          const key = toISO(cursor);
+          const weekday = cursor.getDay();
+          const defaultWorkday = weekday !== 0 && weekday !== 6;
+          const actualWorkday = !!isWorkday(cursor);
+          if (actualWorkday && !defaultWorkday) forceWorkdays.push(key);
+          else if (!actualWorkday && defaultWorkday) forceHolidays.push(key);
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      }
+      return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
+    }
+
     function collectNativeReminders() {
       const state = getState();
       const list = [];
-      if (!state.settings.notificationsEnabled) return list;
+      if (!state.settings.notificationsEnabled) return { version: 2, calendar: null, items: list };
       const today = startOfDay(getCurrentDate());
-      const addOne = (ev, due, fireDate, suffix, phase) => {
+      const addOne = (ev, due, fireDate, suffix, phase, recurrence) => {
         const fire = startOfDay(fireDate);
         const key = [ev.id, suffix || '', phase, toISO(due), toISO(fire)].join('|');
         list.push({
@@ -64,7 +86,7 @@
             : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
         });
       };
-      const add = (ev, due, start, suffix) => {
+      const add = (ev, due, start, suffix, recurrence) => {
         if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
         let fire = startOfDay(start);
         if (fire < today) fire = today;
@@ -89,7 +111,7 @@
           const horizon = { daily: 14, weekly: 12, monthly: 12, quarter: 8, yearly: 6 }[ev.taskRule] || 8;
           const upcoming = nextTaskOccurrences(ev, today, horizon);
           upcoming.forEach((due, index) => {
-            add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index);
+            add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index, {\n              version: 1, eventId: String(ev.id), rule: ev.taskRule,\n              anchorDate: ev.date || toISO(due), leadWorkdays: Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0))\n            });
           });
         }
       }
