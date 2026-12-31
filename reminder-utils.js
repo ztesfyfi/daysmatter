@@ -115,11 +115,19 @@
       const addRecurring = (ev, upcoming) => {
         let leadAdded = false;
         let dueAdded = false;
+        let leadFiredEarlier = false;
         for (const due of upcoming) {
           if (!due || due < today) continue;
           const leadWorkdays = Math.min(3660, Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0)));
           let fire = startOfDay(workdaysBefore(due, leadWorkdays));
-          if (fire < today) fire = today;
+          const leadKey = [ev.id, ev.taskRule, 'lead', toISO(due), toISO(fire < today ? today : fire)].join('|');
+          const leadFired = typeof isReminderFired === 'function' && isReminderFired(leadKey);
+          if (fire < today && leadFiredEarlier) {
+            // Do not turn every overlapping future lead date into an immediate alarm.
+            // Wait for the next occurrence whose lead window has actually arrived.
+          } else if (fire < today) {
+            fire = today;
+          }
           if (fire.getFullYear() > today.getFullYear() + 5) continue;
           const base = {
             version: 1,
@@ -129,9 +137,8 @@
             leadWorkdays,
             currentDueDate: toISO(due)
           };
-          const leadKey = [ev.id, ev.taskRule, 'lead', toISO(due), toISO(fire)].join('|');
-          const leadFired = typeof isReminderFired === 'function' && isReminderFired(leadKey);
-          if (!leadAdded && !leadFired) {
+          if (leadFired) leadFiredEarlier = true;
+          if (!leadAdded && !leadFired && !(leadFiredEarlier && fire < today)) {
             addOne(ev, due, fire, ev.taskRule, 'lead', { ...base, phase: 'lead' });
             leadAdded = true;
           }
