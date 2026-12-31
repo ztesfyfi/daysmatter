@@ -20,6 +20,12 @@ public final class NativeRecurringReminderTest {
                 "daily", "2030-01-01", "2030-01-10", ordinary), "daily recurrence");
         expect("2030-01-17", NativeRecurringReminder.nextDue(
                 "weekly", "2030-01-03", "2030-01-10", ordinary), "weekly anchor");
+        NativeRecurringReminder.WorkdayCalendar mondayHoliday =
+                new NativeRecurringReminder.WorkdayCalendar(new HashSet<String>(),
+                        new HashSet<String>(Arrays.asList("2030-01-14")));
+        expect("2030-01-21", NativeRecurringReminder.nextDue(
+                "weekly", "2030-01-07", "2030-01-11", mondayHoliday),
+                "weekly recurrence must skip the already-adjusted holiday occurrence");
         expect("2030-02-28", NativeRecurringReminder.nextDue(
                 "monthly", "2030-01-31", "2030-01-31", ordinary), "monthly month-end clamp");
         expect("2030-03-29", NativeRecurringReminder.nextDue(
