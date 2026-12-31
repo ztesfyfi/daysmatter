@@ -3,14 +3,15 @@ const fs = require('node:fs');
 
 const app = fs.readFileSync('app.js', 'utf8');
 const workday = fs.readFileSync('workday-utils.js', 'utf8');
+const eventModel = fs.readFileSync('event-model.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
 const css = fs.readFileSync('styles.css', 'utf8');
 const reminder = app.slice(app.indexOf('function collectNativeReminders'), app.indexOf('function syncNativeReminders'));
 
-assert.match(app, /m\.overdue = m\.days < 0/, 'past-due work tasks must have an explicit overdue state');
-assert.match(app, /已逾期 .*?m\.days/, 'overdue tasks must not display today-due text');
-assert.match(app, /LunarCN\.solarToLunar\(occ\.date/, 'solar anniversaries must convert Gregorian dates to lunar dates');
-assert.match(app, /lastYear = ev\.calendar === 'lunar' \? LUNAR_MAX : firstYear \+ 100/, 'anniversary search must not stop after four years');
+assert.match(eventModel, /m\.overdue = m\.days < 0/, 'past-due work tasks must have an explicit overdue state');
+assert.match(eventModel, /m\.bigText = '已逾期 ' \+ \(-m\.days\) \+ ' 天'/, 'overdue tasks must not display today-due text');
+assert.match(eventModel, /LunarCN\.solarToLunar\(occ\.date/, 'solar anniversaries must convert Gregorian dates to lunar dates');
+assert.match(eventModel, /lastYear = ev\.calendar === 'lunar' \? LUNAR_MAX : firstYear \+ 100/, 'anniversary search must not stop after four years');
 assert.match(workday, /while \(!isWorkday\(cursor\)\) cursor = addDays\(cursor, -1\)/, 'nearest workday search must not have a 40-day cutoff');
 assert.match(app, /createdDiff[\s\S]*stableId/, 'equal order values must have deterministic secondary ordering');
 assert.match(app, /function persistEventOrder\(ordered\)[\s\S]*?ordered\.forEach\(\(ev, index\) => \{ ev\.order = index; \}\)/, 'manual reorder must persist normalized order values');
