@@ -186,91 +186,12 @@
     ];
   }
 
-  /* ---------------- 工作日 ---------------- */
-  const holidayCache = new Map();
-
-  function autoHolidays(year) {
-    if (holidayCache.has(year)) return holidayCache.get(year);
-    const set = new Set();
-    const add = (m, d) => set.add(`${year}-${pad(m)}-${pad(d)}`);
-
-    add(1, 1); // 元旦
-
-    const cny = LunarCN.lunarToSolar(year, 1, 1, false);
-    if (cny && cny.y === year) {
-      const first = new Date(year, cny.m - 1, cny.d);
-      for (let i = -1; i <= 2; i++) { // 除夕 + 初一至初三
-        const d = addDays(first, i);
-        add(d.getMonth() + 1, d.getDate());
-      }
-    }
-
-    // 清明：21 世纪近似公式，结果落在 4 月 4—6 日
-    const qingming = Math.floor((year % 100) * 0.2422 + 4.81) - Math.floor((year % 100) / 4);
-    add(4, Math.min(6, Math.max(3, qingming)));
-
-    add(5, 1); // 劳动节
-
-    const dw = LunarCN.lunarToSolar(year, 5, 5, false); // 端午
-    if (dw && dw.y === year) add(dw.m, dw.d);
-
-    const ma = LunarCN.lunarToSolar(year, 8, 15, false); // 中秋
-    if (ma && ma.y === year) add(ma.m, ma.d);
-
-    add(10, 1); add(10, 2); add(10, 3); // 国庆
-
-    holidayCache.set(year, set);
-    return set;
-  }
-
-  function isWorkday(date) {
-    const key = toISO(date);
-    const s = state.settings;
-    if (s.extraWorkdays.includes(key)) return true;
-    if (s.extraHolidays.includes(key)) return false;
-    if (s.workdayMode === 'china') {
-      if (typeof WORKDAY_CN !== 'undefined' && WORKDAY_CN.holidays[date.getFullYear()]) {
-        if (WORKDAY_CN.isHoliday(key)) return false;
-        if (WORKDAY_CN.isWorkday(key)) return true;
-      } else if (autoHolidays(date.getFullYear()).has(key)) return false;
-    }
-    const w = date.getDay();
-    if (w === 0 || w === 6) return false;
-    return true;
-  }
-
-  /** 从 date 起（不含）往前找第 n 个工作日；n=0 返回 date 当天 */
-  function workdaysBefore(date, n) {
-    let d = startOfDay(date);
-    n = Math.max(0, Math.floor(Number(n) || 0));
-    if (n === 0) return d;
-    let count = 0;
-    d = addDays(d, -1);
-    while (count < n) {
-      if (isWorkday(d)) count++;
-      if (count < n) d = addDays(d, -1);
-    }
-    return d;
-  }
-
-  /** (from, to] 之间的工作日数；不设置 400 天截断，长周期也必须完整计算。 */
-  function workdaysBetween(from, to) {
-    let d = addDays(startOfDay(from), 1);
-    const end = startOfDay(to);
-    let n = 0;
-    while (d <= end) {
-      if (isWorkday(d)) n++;
-      d = addDays(d, 1);
-    }
-    return n;
-  }
-
-  function lastWorkdayOnOrBefore(date) {
-    let d = startOfDay(date);
-    // No arbitrary cutoff: long statutory breaks and personal overrides still resolve.
-    while (!isWorkday(d)) d = addDays(d, -1);
-    return d;
-  }
+  /* ---------------- 工作日规则 ---------------- */
+  const { isWorkday, workdaysBefore, workdaysBetween, lastWorkdayOnOrBefore,
+    clearCache: clearWorkdayCache } = KeduWorkdayUtils.create({
+      pad, toISO, startOfDay, addDays, lunar: LunarCN, official: WORKDAY_CN,
+      getSettings: () => state.settings
+    });
 
   function quarterOf(date) {
     return Math.ceil((date.getMonth() + 1) / 3);
@@ -1191,7 +1112,7 @@
     state.settings.useAutoHolidays = state.settings.workdayMode === 'china';
     state.settings.extraHolidays = extraHolidays;
     state.settings.extraWorkdays = extraWorkdays;
-    holidayCache.clear();
+    clearWorkdayCache();
     if (!save()) {
       updateNotifyUI();
       render();
