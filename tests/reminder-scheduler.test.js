@@ -9,15 +9,15 @@ assert.match(source, /advanceRecurring\(Context context, String firedKey\)/,
   'native scheduler must expose rolling recurrence advancement');
 assert.match(source, /counterpartPending/,
   'a phase must detect whether the other phase for the same occurrence is still pending');
-assert.match(source, /wasFired\\(context, otherKey\\)/,
+assert.match(source, /wasFired\(context, otherKey\)/,
   'a fired counterpart left behind by process death must be consumed during advancement');
-assert.match(source, /removeIndices\\.contains\\(i\\)/,
+assert.match(source, /removeIndices\.contains\(i\)/,
   'recovery must remove stale fired counterpart entries before persisting the next plan');
 assert.match(source, /nextLeadDueDate/,
   'the lead chain must be allowed to skip overlapping lead windows independently');
 assert.match(source, /nextDueDate/,
   'the due chain must continue on the next due date even when the lead window overlaps');
-assert.match(source, /if \\(leadWorkdays > 0 && !counterpartPending\\)/,
+assert.match(source, /if \(leadWorkdays > 0 && !counterpartPending\)/,
   'a missing counterpart phase must be replenished without duplicating a pending phase');
 assert.match(source, /putString\(KEY, replacement\.toString\(\)\)\.commit\(\)/,
   'next occurrence must be persisted before scheduling');
