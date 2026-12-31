@@ -73,8 +73,6 @@
         delete item.key;
       }
       return list;
-        }
-      
     }
 
     return Object.freeze({ collectNativeReminders });
