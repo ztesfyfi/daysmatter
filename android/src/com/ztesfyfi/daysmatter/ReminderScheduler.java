@@ -246,7 +246,6 @@ public final class ReminderScheduler {
                 due = NativeRecurringReminder.nextDue(rule, anchorDate, due, calendarRules);
             }
             if (skipped >= 10000) throw new IllegalStateException("周期提醒跳过次数超出安全上限");
-            if (due.compareTo("2100-12-31") > 0) return;
             String phase = recurrence.optString("phase", "lead");
             int leadWorkdays = recurrence.optInt("leadWorkdays", 0);
             String fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendarRules);
