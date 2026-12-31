@@ -36,6 +36,7 @@ jobs:
           node --check date-utils.js
           node tests/date-utils.test.js
           node --check event-model.js
+          node --check reminder-planner.js
           node tests/event-model.test.js
           node --check app.js
           node --check lunar.js
