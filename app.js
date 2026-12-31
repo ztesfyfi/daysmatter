@@ -1139,7 +1139,7 @@
     state.settings.useAutoHolidays = state.settings.workdayMode === 'china';
     state.settings.extraHolidays = extraHolidays;
     state.settings.extraWorkdays = extraWorkdays;
-    holidayCache.clear();
+    clearHolidayCache();
     if (!save()) {
       updateNotifyUI();
       render();
@@ -1814,7 +1814,7 @@
     const now = startOfDay(new Date());
     if (now.getTime() !== TODAY.getTime()) {
       TODAY = now;
-      holidayCache.clear();
+      clearHolidayCache();
       render();
       syncNativeReminders();
       return true;
