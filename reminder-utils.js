@@ -51,7 +51,7 @@
       if (typeof isWorkday !== 'function') {
         return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
       }
-      const firstYear = getCurrentDate().getFullYear();
+      const firstYear = Math.max(1901, getCurrentDate().getFullYear() - 10);
       for (let year = firstYear; year <= 2100; year++) {
         const cursor = new Date(year, 0, 1);
         while (cursor.getFullYear() === year) {
@@ -74,7 +74,9 @@
       const today = startOfDay(getCurrentDate());
       const addOne = (ev, due, fireDate, suffix, phase, recurrence) => {
         const fire = startOfDay(fireDate);
-        const key = [ev.id, suffix || '', phase, toISO(due), toISO(fire)].join('|');
+        const key = recurrence
+          ? [ev.id, recurrence.rule, phase, toISO(due), toISO(fire)].join('|')
+          : [ev.id, suffix || '', phase, toISO(due), toISO(fire)].join('|');
         list.push({
           key,
           requestCode: 0,
@@ -114,8 +116,9 @@
           const due = lastWorkdayOnOrBefore(fromISO(ev.date));
           if (due >= today) add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'custom');
         } else {
-          const horizon = { daily: 14, weekly: 12, monthly: 12, quarter: 8, yearly: 6 }[ev.taskRule] || 8;
-          const upcoming = nextTaskOccurrences(ev, today, horizon);
+          // Native recurring chains replenish themselves after each successful delivery;
+          // schedule only the first due occurrence to avoid duplicate future chains.
+          const upcoming = nextTaskOccurrences(ev, today, 1);
           upcoming.forEach((due, index) => {
             add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index, {
               version: 1,
