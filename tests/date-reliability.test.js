@@ -4,9 +4,10 @@ const fs = require('node:fs');
 const app = fs.readFileSync('app.js', 'utf8');
 const workday = fs.readFileSync('workday-utils.js', 'utf8');
 const eventModel = fs.readFileSync('event-model.js', 'utf8');
+const reminderPlanner = fs.readFileSync('reminder-planner.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
 const css = fs.readFileSync('styles.css', 'utf8');
-const reminder = app.slice(app.indexOf('function collectNativeReminders'), app.indexOf('function syncNativeReminders'));
+const reminder = reminderPlanner;
 
 assert.match(eventModel, /m\.overdue = m\.days < 0/, 'past-due work tasks must have an explicit overdue state');
 assert.match(eventModel, /m\.bigText = '已逾期 ' \+ \(-m\.days\) \+ ' 天'/, 'overdue tasks must not display today-due text');
