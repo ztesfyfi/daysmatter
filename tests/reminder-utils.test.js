@@ -11,7 +11,7 @@ const startOfDay = (d) => new Date(d.getFullYear(),d.getMonth(),d.getDate());
 const addDays = (d,n) => { const x=new Date(d); x.setDate(x.getDate()+n); return x; };
 const dayDiff = (a,b) => Math.round((Date.UTC(b.getFullYear(),b.getMonth(),b.getDate())-Date.UTC(a.getFullYear(),a.getMonth(),a.getDate()))/86400000);
 let current = new Date(2030,0,1,8,0,0);
-const settings = { notificationsEnabled: true, reminderHour: 9, reminderMinute: 0 };
+const settings = { notificationsEnabled: true, reminderHour: 9, reminderMinute: 0, extraWorkdays: ['2101-01-03'], extraHolidays: ['2101-01-04'] };
 const state = { settings, events: [] };
 const storageMap = new Map();
 const firedReminderKeys = new Set();
@@ -66,6 +66,9 @@ assert.ok(payload.calendar.forceWorkdays.includes('2030-01-05'),
   'calendar snapshot must preserve user-added weekend workdays');
 assert.ok(payload.calendar.forceHolidays.includes('2030-01-04'),
   'calendar snapshot must preserve user-added weekday holidays');
+assert.ok(payload.calendar.forceWorkdays.includes('2101-01-03')
+  && payload.calendar.forceHolidays.includes('2101-01-04'),
+  'personal overrides must survive beyond the bundled calendar range');
 
 const dailyItems = reminders.filter(x=>x.title==='刻度 · 每日巡检');
 const dailyLead = dailyItems.find(x=>x.recurrence.phase==='lead');
