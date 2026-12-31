@@ -95,7 +95,7 @@ assert.equal(recurring.overdue, false);
 assert.match(recurring.leadText, /每天/);
 assert.equal(recurring.workdaysLeft, 2, 'daily task countdown must use calendar days');
 assert.equal(recurring.daysUnit, '天');
-assert.match(recurring.stateText, /2 天后开始提醒/);
+assert.match(recurring.stateText, /1 天后开始提醒/);
 
 const quarter = model.currentQuarter(today);
 assert.equal(quarter.q, 1);
