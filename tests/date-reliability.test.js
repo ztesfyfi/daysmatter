@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 const app = fs.readFileSync('app.js', 'utf8');
+const workday = fs.readFileSync('workday-utils.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
 const css = fs.readFileSync('styles.css', 'utf8');
 const reminder = app.slice(app.indexOf('function collectNativeReminders'), app.indexOf('function syncNativeReminders'));
@@ -10,7 +11,7 @@ assert.match(app, /m\.overdue = m\.days < 0/, 'past-due work tasks must have an 
 assert.match(app, /已逾期 .*?m\.days/, 'overdue tasks must not display today-due text');
 assert.match(app, /LunarCN\.solarToLunar\(occ\.date/, 'solar anniversaries must convert Gregorian dates to lunar dates');
 assert.match(app, /lastYear = ev\.calendar === 'lunar' \? LUNAR_MAX : firstYear \+ 100/, 'anniversary search must not stop after four years');
-assert.match(app, /while \(!isWorkday\(d\)\) d = addDays\(d, -1\)/, 'nearest workday search must not have a 40-day cutoff');
+assert.match(workday, /while \(!isWorkday\(cursor\)\) cursor = addDays\(cursor, -1\)/, 'nearest workday search must not have a 40-day cutoff');
 assert.match(app, /createdDiff[\s\S]*stableId/, 'equal order values must have deterministic secondary ordering');
 assert.match(app, /function persistEventOrder\(ordered\)[\s\S]*?ordered\.forEach\(\(ev, index\) => \{ ev\.order = index; \}\)/, 'manual reorder must persist normalized order values');
 assert.match(app, /function reorderEvent\(id, targetId/, 'manual drag reorder must target another active event');
@@ -21,7 +22,8 @@ assert.match(app, /numberText\.length >= 5 \? ' num-long'/, 'five-digit countdow
 assert.match(app, /const meta = m\.dueDate \? fmtCN\(m\.dueDate\) : m\.dateText/, 'second row must show date only, without weekday or lunar details');
 assert.match(html, /没有对应闰月时，系统会按同月平月日期计算/, 'leap-month fallback must be explained to users');
 assert.match(app, /function refreshDateState\(\)/, 'date rollover must refresh application state');
-assert.match(app, /holidayCache\.clear\(\);\s*render\(\);\s*syncNativeReminders\(\)/, 'date rollover must refresh UI and native reminders');
+assert.match(workday, /function clearHolidayCache\(\)[\s\S]*?holidayCache\.clear\(\)/, 'workday module must expose cache invalidation');
+assert.match(app, /clearHolidayCache\(\);\s*render\(\);\s*syncNativeReminders\(\)/, 'date rollover must refresh UI and native reminders');
 
 assert.match(reminder, /addOne\(ev, due, fire, suffix, 'lead'\)/, 'lead-time reminder must remain scheduled');
 assert.match(reminder, /addOne\(ev, due, due, suffix, 'due'\)/, 'due-day reminder must be separately scheduled');
