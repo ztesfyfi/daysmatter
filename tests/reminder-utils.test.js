@@ -90,6 +90,24 @@ assert.ok(afterBoth.some(x=>x.recurrence.phase==='lead' && x.recurrence.currentD
 assert.ok(afterBoth.some(x=>x.recurrence.phase==='due' && x.recurrence.currentDueDate==='2030-01-03'),
   'sync after both phases must move the due chain forward');
 
+state.events.push({id:'task-overlap',kind:'task',taskRule:'daily',date:'2030-01-02',
+  leadWorkdays:5,title:'重叠提前提醒'});
+payload = utils.collectNativeReminders();
+reminders = payload.items;
+const overlap = reminders.filter(x=>x.title==='刻度 · 重叠提前提醒');
+const overlapLead = overlap.find(x=>x.recurrence.phase==='lead');
+assert.equal(overlapLead.recurrence.currentDueDate,'2030-01-02');
+firedReminderKeys.add(overlapLead.key);
+payload = utils.collectNativeReminders();
+reminders = payload.items;
+const overlapAfterLead = reminders.filter(x=>x.title==='刻度 · 重叠提前提醒');
+assert.ok(overlapAfterLead.some(x=>x.recurrence.phase==='due'
+  && x.recurrence.currentDueDate==='2030-01-02'),
+  'overlapping lead windows must not remove the current due phase');
+assert.ok(overlapAfterLead.some(x=>x.recurrence.phase==='lead'
+  && x.recurrence.currentDueDate==='2030-01-06'),
+  'overlapping lead windows must skip already-past lead dates instead of firing repeatedly');
+
 
 settings.notificationsEnabled = false;
 assert.equal(utils.collectNativeReminders().items.length,0, 'disabled notifications must produce no alarms');
