@@ -36,7 +36,14 @@ final class NativeRecurringReminder {
             long elapsed = dayDistance(anchor, current);
             long index = Math.max(0L, elapsed / 7L + 1L);
             candidate.add(Calendar.DAY_OF_MONTH, (int) Math.min(Integer.MAX_VALUE, index * 7L));
-            return format(lastWorkdayOnOrBefore(candidate, calendarData));
+            Calendar adjusted = lastWorkdayOnOrBefore(candidate, calendarData);
+            while (!adjusted.after(current)) {
+                index++;
+                candidate = (Calendar) anchor.clone();
+                candidate.add(Calendar.DAY_OF_MONTH, (int) Math.min(Integer.MAX_VALUE, index * 7L));
+                adjusted = lastWorkdayOnOrBefore(candidate, calendarData);
+            }
+            return format(adjusted);
         }
         if ("monthly".equals(rule)) {
             long anchorMonth = anchor.get(Calendar.YEAR) * 12L + anchor.get(Calendar.MONTH);
