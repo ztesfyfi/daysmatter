@@ -123,8 +123,22 @@
     return { events: seedEvents(), settings: { ...DEFAULT_SETTINGS }, books: null };
   }
 
+  // Normalize every event order at the persistence boundary. This covers edits,
+  // imports, archive changes and settings saves in addition to explicit drag moves.
+  // Ties are resolved deterministically so backups/merges cannot make list order drift.
+  function normalizeEventOrders() {
+    const ordered = state.events.slice().sort((a, b) => {
+      const orderDiff = Number(a.order) - Number(b.order);
+      if (orderDiff) return orderDiff;
+      const createdDiff = Number(a.createdAt || 0) - Number(b.createdAt || 0);
+      return createdDiff || String(a.id || '').localeCompare(String(b.id || ''));
+    });
+    ordered.forEach((event, index) => { event.order = index; });
+  }
+
   function save() {
     try {
+      normalizeEventOrders();
       const next = JSON.stringify(state);
       if (window.AndroidBridge && typeof window.AndroidBridge.saveAppData === 'function') {
         if (!window.AndroidBridge.saveAppData(next)) {
