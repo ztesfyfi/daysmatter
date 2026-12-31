@@ -164,6 +164,39 @@ const { chromium } = require('playwright');
     assert.doesNotMatch(await page.locator('#dayList').innerText(), /自动化编辑验证/,
       'deleted countdown should disappear from the list');
 
+    // Exercise all recurring work-task choices, including the one-time compatibility option.
+    await page.locator('#btnAddTop').click();
+    await page.locator('#kindSeg [data-kind="task"]').click();
+    await page.locator('#fTitle').fill('自动化周期事务验证');
+    const taskDate = new Date(Date.now() + 15 * 86400000);
+    const taskDateValue = taskDate.getFullYear() + '-' + String(taskDate.getMonth() + 1).padStart(2, '0')
+      + '-' + String(taskDate.getDate()).padStart(2, '0');
+    for (const rule of ['daily', 'weekly', 'monthly', 'quarter', 'yearly', 'custom']) {
+      await page.locator('#taskSeg').selectOption(rule);
+      assert.equal(await page.locator('#taskDateField').isVisible(), rule !== 'quarter',
+        rule + ' should ' + (rule === 'quarter' ? 'hide' : 'show') + ' its first due date field');
+      assert.ok(await page.locator('#quarterHint').innerText().length > 0,
+        rule + ' should explain its recurrence behavior');
+    }
+    assert.equal(await page.locator('#fTaskDateLabel').innerText(), '截止日期',
+      'one-time custom tasks should use the explicit deadline label');
+    await page.locator('#taskSeg').selectOption('monthly');
+    assert.equal(await page.locator('#fTaskDateLabel').innerText(), '首次截止日期',
+      'recurring tasks should identify the date as their first due date');
+    await page.locator('#fTaskDate').fill(taskDateValue);
+    await page.locator('#editForm button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector('#editModal').hidden === true);
+    const savedTask = await page.evaluate(() => JSON.parse(localStorage.getItem('kedu-countdown-v1')).events
+      .find(event => event.title === '自动化周期事务验证'));
+    assert.equal(savedTask.taskRule, 'monthly', 'selected recurrence must be persisted');
+    assert.equal(savedTask.date, taskDateValue, 'first due date must be persisted with the recurrence');
+    await page.locator('#dayList .day-row').filter({ hasText: '自动化周期事务验证' }).click();
+    assert.equal(await page.locator('#taskSeg').inputValue(), 'monthly',
+      'editing a recurring task must restore its selected recurrence');
+    assert.equal(await page.locator('#fTaskDate').inputValue(), taskDateValue,
+      'editing a recurring task must restore its first due date');
+    await page.keyboard.press('Escape');
+
     // Change a persistent setting, reload, verify it, then restore the default.
     await page.locator('#btnSettings').click();
     await page.locator('#setThemeMode').selectOption('dark');
