@@ -36,7 +36,7 @@ const reminderPlanner = fs.readFileSync('reminder-planner.js', 'utf8');
 assert.match(app, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
 assert.match(app, /localStorage\.getItem\(storageKey\)/, 'same-day catch-up time must survive WebView restarts');
 assert.match(app, /localStorage\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
-assert.match(app, /reminderTimestamp\(fire, key\)/, 'each reminder identity must use its own stable catch-up timestamp');
+assert.match(reminderPlanner, /reminderTimestamp\(fire, key\)/, 'each reminder identity must use its own stable catch-up timestamp');
 
 const fallbackStart = app.indexOf('function reminderTimestamp(date, reminderKey)');
 const fallbackEnd = app.indexOf('function reminderRequestCode', fallbackStart);
