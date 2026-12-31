@@ -277,6 +277,7 @@ public final class ReminderScheduler {
 
             String counterpartPhase = "lead".equals(phase) ? "due" : "lead";
             boolean counterpartPending = false;
+            java.util.HashSet<Integer> removeIndices = new java.util.HashSet<>();
             for (int i = 0; i < saved.length(); i++) {
                 if (i == currentIndex) continue;
                 JSONObject item = saved.optJSONObject(i);
@@ -286,15 +287,21 @@ public final class ReminderScheduler {
                         && rule.equals(other.optString("rule", ""))
                         && currentDueDate.equals(other.optString("currentDueDate", ""))
                         && counterpartPhase.equals(other.optString("phase", ""))) {
-                    counterpartPending = true;
-                    break;
+                    String otherKey = item.optString("key", "");
+                    if (!otherKey.isEmpty() && ReminderReceiver.wasFired(context, otherKey)) {
+                        // A counterpart may have delivered just before process death.
+                        // Consume it here so the missing phase is replenished exactly once.
+                        removeIndices.add(i);
+                    } else {
+                        counterpartPending = true;
+                    }
                 }
             }
 
             java.util.HashSet<Integer> usedCodes = new java.util.HashSet<>();
             java.util.HashSet<String> existingKeys = new java.util.HashSet<>();
             for (int i = 0; i < saved.length(); i++) {
-                if (i == currentIndex) continue;
+                if (i == currentIndex || removeIndices.contains(i)) continue;
                 JSONObject item = saved.optJSONObject(i);
                 if (item != null) {
                     usedCodes.add(item.optInt("requestCode"));
@@ -305,7 +312,9 @@ public final class ReminderScheduler {
 
             JSONArray replacement = new JSONArray();
             for (int i = 0; i < saved.length(); i++) {
-                if (i != currentIndex) replacement.put(saved.getJSONObject(i));
+                if (i != currentIndex && !removeIndices.contains(i)) {
+                    replacement.put(saved.getJSONObject(i));
+                }
             }
             java.util.ArrayList<JSONObject> additions = new java.util.ArrayList<>();
 
