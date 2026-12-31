@@ -198,6 +198,11 @@
   });
   const { clearHolidayCache, autoHolidays, isWorkday, workdaysBefore, workdaysBetween, lastWorkdayOnOrBefore } = workdayUtils;
 
+  const taskCycleUtils = KeduTaskCycle.create({
+    fromISO, addDays, startOfDay, dayDiff, daysInSolarMonth, lastWorkdayOnOrBefore
+  });
+  const { nextDue: nextTaskDue, nextOccurrences: nextTaskOccurrences } = taskCycleUtils;
+
   /* ---------------- 事件模型 ---------------- */
   const eventModel = KeduEventModel.create({
     CAT_COLORS,
@@ -212,7 +217,8 @@
     lastWorkdayOnOrBefore,
     workdaysBetween,
     workdaysBefore,
-    startOfDay
+    startOfDay,
+    nextTaskDue
   });
   const {
     quarterOf, quarterEnd, currentQuarter,
@@ -730,7 +736,17 @@
     $$('.kind-panel').forEach((p) => { p.hidden = p.dataset.panel !== form.kind; });
     $('#annivSolarFields').hidden = form.calendar !== 'solar';
     $('#annivLunarFields').hidden = form.calendar !== 'lunar';
-    $('#taskDateField').hidden = form.taskRule !== 'custom';
+    $('#taskDateField').hidden = form.taskRule === 'quarter';
+    $('#fTaskDateLabel').textContent = form.taskRule === 'custom' ? '截止日期' : '首次截止日期';
+    const taskHints = {
+      quarter: '每季度末自动计算截止日；若季末不是工作日，按之前最近的工作日计算。',
+      daily: '从首次截止日期开始，每天重复；系统始终显示下一次截止日期。',
+      weekly: '以首次截止日期所在星期为准，每周重复。',
+      monthly: '以首次截止日期的日期为准，每月重复；当月没有该日期时按月末计算。',
+      yearly: '以首次截止日期的月、日为准，每年重复；闰年日期在平年按当月最后一天计算。',
+      custom: '仅执行一次；截止日如遇非工作日，按之前最近的工作日计算。'
+    };
+    $('#quarterHint').textContent = taskHints[form.taskRule] || taskHints.quarter;
 
     const lead = $('#fLead');
     if (form.kind === 'task') {
@@ -740,7 +756,7 @@
       $('#leadLabel').textContent = '提前提醒';
       fillSelect(lead, [[0, '当天提醒'], [1, '提前 1 天'], [3, '提前 3 天'], [7, '提前 7 天'], [14, '提前 14 天'], [30, '提前 30 天']]);
     }
-    $('#quarterHint').hidden = form.taskRule !== 'quarter' || form.kind !== 'task';
+    $('#quarterHint').hidden = form.kind !== 'task';
   }
 
   function openEditor(id) {
@@ -759,7 +775,7 @@
 
     setSeg('kindSeg', 'kind', form.kind);
     setSeg('calendarSeg', 'cal', form.calendar);
-    setSeg('taskSeg', 'rule', form.taskRule);
+    $('#taskSeg').value = form.taskRule;
     syncFormPanels();
 
     $('#fTitle').value = ev ? ev.title : '';
@@ -782,7 +798,7 @@
     } else if (ev && ev.kind === 'countdown') {
       $('#fDate').value = ev.date;
     } else if (ev && ev.kind === 'task') {
-      if (ev.taskRule === 'custom') $('#fTaskDate').value = ev.date;
+      if (ev.taskRule !== 'quarter') $('#fTaskDate').value = ev.date;
     } else {
       $('#fMonth').value = today.getMonth() + 1;
       $('#fDay').value = today.getDate();
@@ -875,8 +891,8 @@
     } else {
       base.taskRule = form.taskRule;
       base.leadWorkdays = Number($('#fLead').value);
-      if (form.taskRule === 'custom') {
-        if (!$('#fTaskDate').value) { toast('请选择截止日期'); return; }
+      if (form.taskRule !== 'quarter') {
+        if (!$('#fTaskDate').value) { toast('请选择首次截止日期'); return; }
         base.date = $('#fTaskDate').value;
       }
     }
@@ -1142,7 +1158,8 @@
     lastWorkdayOnOrBefore,
     workdaysBefore,
     quarterOf,
-    quarterEnd
+    quarterEnd,
+    nextTaskOccurrences
   });
   const { collectNativeReminders } = reminderUtils;
 
@@ -1507,11 +1524,8 @@
       syncFormPanels();
       updateLunarHint();
     });
-    $('#taskSeg').addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-rule]');
-      if (!b) return;
-      form.taskRule = b.dataset.rule;
-      setSeg('taskSeg', 'rule', form.taskRule);
+    $('#taskSeg').addEventListener('change', () => {
+      form.taskRule = $('#taskSeg').value;
       syncFormPanels();
     });
     ['fLunarYear', 'fLunarMonth', 'fLunarDay'].forEach((id) => {
