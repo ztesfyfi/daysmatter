@@ -60,7 +60,7 @@ public class ReminderReceiver extends BroadcastReceiver {
                 editor.remove(entry.getKey());
             }
         }
-        editor.apply();
+        editor.commit();
     }
 
     public static boolean showNotification(Context context, String title, String body, int id) {
