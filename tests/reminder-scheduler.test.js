@@ -62,6 +62,10 @@ assert.match(receiver, /synchronized \(ReminderReceiver\.class\)/,
 assert.match(receiver, /ReminderScheduler\.advanceRecurring\(context, firedKey\)/,
   'successful recurring deliveries must replenish their native chain');
 assert.match(receiver, /markFired\(context, firedKey\)/, "a reminder is marked fired only after notification succeeds");
+assert.match(receiver, /editor\.commit\(\)/,
+  'fired markers must be durable before the receiver advances a chain');
+assert.match(source, /advanceRecurring\(context, key\)/,
+  'restore must recover a fired occurrence if the receiver process died before advancing');
 assert.match(receiver, /nm\.areNotificationsEnabled\(\)/, "blocked notifications must not be marked as delivered");
 assert.match(receiver, /getNotificationChannel\(ReminderScheduler\.CHANNEL_ID\)/, "disabled notification channels must not be marked as delivered");
 assert.match(receiver, /channel\.getImportance\(\) == NotificationManager\.IMPORTANCE_NONE/, "a user-disabled reminder channel must remain retryable");
