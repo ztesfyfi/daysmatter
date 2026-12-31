@@ -59,6 +59,9 @@ public final class NativeRecurringReminderTest {
         expect("2030-01-07", NativeRecurringReminder.fireDate(
                 "2030-01-07", "due", 2, overrides), "due phase remains on due date");
 
+        expect("2101-01-01", NativeRecurringReminder.nextDue(
+                "daily", "2100-12-31", "2100-12-31", ordinary),
+                "recurrence continues beyond the lunar data range");
         assertLongChain("daily", "2030-01-01", "2030-01-01", ordinary, 2000);
         assertLongChain("weekly", "2030-01-03", "2030-01-03", ordinary, 300);
         assertLongChain("monthly", "2030-01-31", "2030-01-31", ordinary, 600);
