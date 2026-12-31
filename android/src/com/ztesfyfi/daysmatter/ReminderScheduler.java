@@ -328,7 +328,7 @@ public final class ReminderScheduler {
                                     "due", nextDueDate, usedCodes));
                 }
             } else if ("due".equals(phase)) {
-                addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                addRecurringIfMissing(replacement, additions, existingKeys,
                         createRecurringItem(current, recurrence, nextDueDate,
                                 "due", nextDueDate, usedCodes));
                 if (leadWorkdays > 0 && !counterpartPending) {
