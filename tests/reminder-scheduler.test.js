@@ -13,6 +13,7 @@ assert.match(source, /nextLeadDueDate/,
 assert.match(source, /nextDueDate/,
   'the due chain must continue on the next due date even when the lead window overlaps');
 assert.match(source, /if \\(leadWorkdays > 0 && !counterpartPending\\)/,
+assert.match(source, /if \(leadWorkdays > 0 && !counterpartPending\)/,
   'a missing counterpart phase must be replenished without duplicating a pending phase');
   'native scheduler must expose rolling recurrence advancement');
 assert.match(source, /putString\(KEY, replacement\.toString\(\)\)\.commit\(\)/,
