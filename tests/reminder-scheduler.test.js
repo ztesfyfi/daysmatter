@@ -6,6 +6,14 @@ const replaceEnd = source.indexOf('private static boolean scheduleItem', replace
 const replaceBody = source.slice(replaceStart, replaceEnd);
 assert.match(source, /CALENDAR_KEY/, 'recurrence workday snapshot must be persisted separately');
 assert.match(source, /advanceRecurring\(Context context, String firedKey\)/,
+assert.match(source, /counterpartPending/,
+  'a phase must detect whether the other phase for the same occurrence is still pending');
+assert.match(source, /nextLeadDueDate/,
+  'the lead chain must be allowed to skip overlapping lead windows independently');
+assert.match(source, /nextDueDate/,
+  'the due chain must continue on the next due date even when the lead window overlaps');
+assert.match(source, /if \\(leadWorkdays > 0 && !counterpartPending\\)/,
+  'a missing counterpart phase must be replenished without duplicating a pending phase');
   'native scheduler must expose rolling recurrence advancement');
 assert.match(source, /putString\(KEY, replacement\.toString\(\)\)\.commit\(\)/,
   'next occurrence must be persisted before scheduling');
