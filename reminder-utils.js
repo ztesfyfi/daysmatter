@@ -86,7 +86,8 @@
           const due = lastWorkdayOnOrBefore(fromISO(ev.date));
           if (due >= today) add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'custom');
         } else {
-          const upcoming = nextTaskOccurrences(ev, today, 8);
+          const horizon = { daily: 30, weekly: 12, monthly: 12, quarter: 8, yearly: 6 }[ev.taskRule] || 8;
+          const upcoming = nextTaskOccurrences(ev, today, horizon);
           upcoming.forEach((due, index) => {
             add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index);
           });
