@@ -383,6 +383,7 @@ public final class ReminderScheduler {
             // A clock/time-zone change intentionally recalculates wall-clock times;
             // preserve the persisted recurrence calendar while rebasing local times.
             JSONObject payload = new JSONObject();
+            payload.put("version", 2);
             payload.put("items", plan);
             payload.put("calendar", new JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .getString(CALENDAR_KEY, "{}")));
