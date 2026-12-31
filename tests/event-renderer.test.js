@@ -37,6 +37,9 @@ const task = renderer.rowHTML({
 });
 assert.match(task, /逾期天/);
 assert.match(task, /已经/);
+const dailyTask = renderer.rowHTML({ id: 'daily', title: '每日任务', kind: 'task', overdue: false, days: 2, workdaysLeft: 2, ev: { taskRule: 'daily' } });
+assert.match(dailyTask, /<span class="unit">天<\/span>/);
+assert.doesNotMatch(dailyTask, /工作日/);
 const book = renderer.bookRow('all<', '📚', '<全部>', 2, '最近事项', '');
 assert.match(book, /data-book="all&lt;"/);
 assert.match(book, /&lt;全部&gt;/);
