@@ -2,8 +2,8 @@ package com.ztesfyfi.daysmatter;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.HashSet;
 import java.util.Locale;
+import java.util.GregorianCalendar;
 import java.util.TimeZone;
 
 import org.json.JSONArray;
@@ -46,13 +46,15 @@ final class NativeRecurringReminder {
             candidate = (Calendar) current.clone();
             int month = candidate.get(Calendar.MONTH);
             int nextQuarterEndMonth = ((month / 3) + 1) * 3 - 1;
-            if (nextQuarterEndMonth > 11) {
-                candidate.add(Calendar.YEAR, 1);
-                nextQuarterEndMonth = 2;
-            }
             candidate.set(Calendar.MONTH, nextQuarterEndMonth);
             candidate.set(Calendar.DAY_OF_MONTH, candidate.getActualMaximum(Calendar.DAY_OF_MONTH));
-            return format(lastWorkdayOnOrBefore(candidate, calendarData));
+            Calendar adjusted = lastWorkdayOnOrBefore(candidate, calendarData);
+            while (!adjusted.after(current)) {
+                candidate.add(Calendar.MONTH, 3);
+                candidate.set(Calendar.DAY_OF_MONTH, candidate.getActualMaximum(Calendar.DAY_OF_MONTH));
+                adjusted = lastWorkdayOnOrBefore(candidate, calendarData);
+            }
+            return format(adjusted);
         }
         if ("yearly".equals(rule)) {
             candidate = (Calendar) anchor.clone();
@@ -156,7 +158,10 @@ final class NativeRecurringReminder {
     }
 
     private static long utcDay(Calendar value) {
-        Calendar copy = (Calendar) value.clone();
-        return (((long) copy.get(Calendar.YEAR)) * 1000L + copy.get(Calendar.DAY_OF_YEAR));
+        Calendar utc = new GregorianCalendar(TimeZone.getTimeZone("UTC"), Locale.US);
+        utc.clear();
+        utc.set(value.get(Calendar.YEAR), value.get(Calendar.MONTH),
+                value.get(Calendar.DAY_OF_MONTH), 0, 0, 0);
+        return utc.getTimeInMillis();
     }
 }
