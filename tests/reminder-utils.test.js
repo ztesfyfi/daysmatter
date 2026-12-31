@@ -28,7 +28,7 @@ const utils = sandbox.window.KeduReminderUtils.create({
 state.events.push({id:'countdown-1',title:'旅行',kind:'countdown',date:'2030-01-10',leadDays:2});
 let reminders = utils.collectNativeReminders();
 assert.equal(reminders.length,2,'countdown must create a lead reminder and a due-day reminder');
-assert.deepEqual(reminders.map(x=>x.localDate).sort(),['2030-01-08','2030-01-10']);
+assert.deepEqual(Array.from(reminders, x=>x.localDate).sort(),['2030-01-08','2030-01-10']);
 assert.equal(new Set(reminders.map(x=>x.requestCode)).size,2,'request codes must be unique');
 assert.ok(reminders.every(x=>x.title==='刻度 · 旅行'));
 
@@ -37,6 +37,6 @@ reminders = utils.collectNativeReminders();
 assert.ok(reminders.some(x=>x.body.startsWith('工作事务今天截止：')), 'task must get a distinct due-day reminder');
 
 settings.notificationsEnabled = false;
-assert.deepEqual(utils.collectNativeReminders(),[], 'disabled notifications must produce no alarms');
+assert.equal(utils.collectNativeReminders().length,0, 'disabled notifications must produce no alarms');
 
 console.log('Reminder planning lead/due, task, request-code and disabled-state tests passed.');
