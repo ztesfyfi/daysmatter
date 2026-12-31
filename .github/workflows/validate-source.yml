@@ -33,6 +33,8 @@ jobs:
 
       - name: JavaScript 语法检查
         run: |
+          node --check date-utils.js
+          node tests/date-utils.test.js
           node --check app.js
           node --check lunar.js
           node --check lunar-data.js

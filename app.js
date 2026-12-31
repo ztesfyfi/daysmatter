@@ -8,7 +8,6 @@
 
   /* ---------------- 常量 ---------------- */
   const STORE_KEY = 'kedu-countdown-v1';
-  const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   const CAT_COLORS = {
     '纪念': '#D2543C', '爱情': '#C25E86', '生日': '#C08A32', '家庭': '#3E8E7E',
     '节日': '#6F62CE', '工作': '#3B7DD8', '其他': '#8A8478'
@@ -35,29 +34,8 @@
   const lunarYearOK = (y) => Number.isInteger(y) && y >= LUNAR_MIN && y <= LUNAR_MAX;
 
   /* ---------------- 日期工具 ---------------- */
-  const pad = (n) => String(n).padStart(2, '0');
-  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-  function fromISO(s) {
-    const [y, m, d] = String(s).split('-').map(Number);
-    return new Date(y, m - 1, d);
-  }
-  function addDays(d, n) {
-    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    x.setDate(x.getDate() + n);
-    return x;
-  }
-  function dayDiff(a, b) {
-    return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
-      - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
-  }
-  function daysInSolarMonth(y, m) {
-    return new Date(y, m, 0).getDate();
-  }
-  const fmtCN = (d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
-  const fmtShort = (d) => `${d.getMonth() + 1}月${d.getDate()}日`;
-  const weekday = (d) => WEEK[d.getDay()];
+  const { pad, startOfDay, toISO, fromISO, addDays, dayDiff,
+    daysInSolarMonth, fmtCN, fmtShort, weekday } = KeduDateUtils;
   const esc = (s) => KeduSecurity.escapeHtml(s);
 
   let TODAY = startOfDay(new Date());
