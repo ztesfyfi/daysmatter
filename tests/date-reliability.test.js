@@ -29,7 +29,8 @@ assert.match(app, /clearHolidayCache\(\);\s*render\(\);\s*syncNativeReminders\(\
 assert.match(reminder, /addOne\(ev, due, fire, suffix, 'lead'\)/, 'lead-time reminder must remain scheduled');
 assert.match(reminder, /addOne\(ev, due, due, suffix, 'due'\)/, 'due-day reminder must be separately scheduled');
 assert.match(reminder, /while \(usedCodes\.has\(code\)\)/, 'request code collisions must be resolved within the plan');
-assert.match(reminder, /activeEvents\(\)/, 'archived events must remain excluded from native reminders');
+assert.match(app, /function activeEvents\(\)\s*\{\s*return state\.events\.filter\(\(e\) => !e\.archived\);/, 'active event provider must exclude archived events');
+assert.match(reminder, /for \(const ev of getActiveEvents\(\)\)/, 'native reminders must consume only the active event provider');
 assert.match(reminder, /delete item\.key/, 'internal stable key must not leak into the native reminder payload');
 
 console.log('Date, reminder, ordering and archive regression checks passed.');
