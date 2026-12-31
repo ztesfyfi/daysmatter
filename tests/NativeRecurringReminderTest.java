@@ -36,7 +36,7 @@ public final class NativeRecurringReminderTest {
         expect("2030-01-11", NativeRecurringReminder.nextDue(
                 "weekly", "2030-01-05", "2030-01-05", overrides),
                 "makeup workday and explicit holiday overrides");
-        expect("2030-01-04", NativeRecurringReminder.fireDate(
+        expect("2030-01-03", NativeRecurringReminder.fireDate(
                 "2030-01-07", "lead", 2, overrides), "lead workdays include makeup Saturday");
         expect("2030-01-07", NativeRecurringReminder.fireDate(
                 "2030-01-07", "due", 2, overrides), "due phase remains on due date");
