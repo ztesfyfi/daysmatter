@@ -93,6 +93,9 @@ const recurring = model.buildModel({
 assert.equal(toISO(recurring.dueDate), '2030-01-03');
 assert.equal(recurring.overdue, false);
 assert.match(recurring.leadText, /每天/);
+assert.equal(recurring.workdaysLeft, 2, 'daily task countdown must use calendar days');
+assert.equal(recurring.daysUnit, '天');
+assert.match(recurring.stateText, /还剩 2 天/);
 
 const quarter = model.currentQuarter(today);
 assert.equal(quarter.q, 1);
