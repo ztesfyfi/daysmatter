@@ -9,7 +9,7 @@ const css = fs.readFileSync('styles.css', 'utf8');
 const reminder = app.slice(app.indexOf('function collectNativeReminders'), app.indexOf('function syncNativeReminders'));
 
 assert.match(eventModel, /m\.overdue = m\.days < 0/, 'past-due work tasks must have an explicit overdue state');
-assert.match(app, /已逾期 .*?m\.days/, 'overdue tasks must not display today-due text');
+assert.match(eventModel, /m\.bigText = '已逾期 ' \+ \(-m\.days\) \+ ' 天'/, 'overdue tasks must not display today-due text');
 assert.match(eventModel, /LunarCN\.solarToLunar\(occ\.date/, 'solar anniversaries must convert Gregorian dates to lunar dates');
 assert.match(eventModel, /lastYear = ev\.calendar === 'lunar' \? LUNAR_MAX : firstYear \+ 100/, 'anniversary search must not stop after four years');
 assert.match(workday, /while \(!isWorkday\(cursor\)\) cursor = addDays\(cursor, -1\)/, 'nearest workday search must not have a 40-day cutoff');
