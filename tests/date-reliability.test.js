@@ -6,7 +6,7 @@ const workday = fs.readFileSync('workday-utils.js', 'utf8');
 const eventModel = fs.readFileSync('event-model.js', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
 const css = fs.readFileSync('styles.css', 'utf8');
-const reminder = app.slice(app.indexOf('function collectNativeReminders'), app.indexOf('function syncNativeReminders'));
+const reminder = fs.readFileSync('reminder-utils.js', 'utf8');
 
 assert.match(eventModel, /m\.overdue = m\.days < 0/, 'past-due work tasks must have an explicit overdue state');
 assert.match(eventModel, /m\.bigText = '已逾期 ' \+ \(-m\.days\) \+ ' 天'/, 'overdue tasks must not display today-due text');
@@ -29,7 +29,8 @@ assert.match(app, /clearHolidayCache\(\);\s*render\(\);\s*syncNativeReminders\(\
 assert.match(reminder, /addOne\(ev, due, fire, suffix, 'lead'\)/, 'lead-time reminder must remain scheduled');
 assert.match(reminder, /addOne\(ev, due, due, suffix, 'due'\)/, 'due-day reminder must be separately scheduled');
 assert.match(reminder, /while \(usedCodes\.has\(code\)\)/, 'request code collisions must be resolved within the plan');
-assert.match(reminder, /activeEvents\(\)/, 'archived events must remain excluded from native reminders');
+assert.match(app, /function activeEvents\(\)\s*\{\s*return state\.events\.filter\(\(e\) => !e\.archived\);/, 'active event provider must exclude archived events');
+assert.match(reminder, /for \(const ev of getActiveEvents\(\)\)/, 'native reminders must consume only the active event provider');
 assert.match(reminder, /delete item\.key/, 'internal stable key must not leak into the native reminder payload');
 
 console.log('Date, reminder, ordering and archive regression checks passed.');

@@ -1,0 +1,72 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const sandbox = { window: {} };
+vm.runInNewContext(fs.readFileSync('reminder-utils.js', 'utf8'), sandbox);
+const pad = (n) => String(n).padStart(2, '0');
+const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromISO = (s) => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
+const startOfDay = (d) => new Date(d.getFullYear(),d.getMonth(),d.getDate());
+const addDays = (d,n) => { const x=new Date(d); x.setDate(x.getDate()+n); return x; };
+const dayDiff = (a,b) => Math.round((Date.UTC(b.getFullYear(),b.getMonth(),b.getDate())-Date.UTC(a.getFullYear(),a.getMonth(),a.getDate()))/86400000);
+let current = new Date(2030,0,1,8,0,0);
+const settings = { notificationsEnabled: true, reminderHour: 9, reminderMinute: 0 };
+const state = { settings, events: [] };
+const storageMap = new Map();
+const storage = { getItem:k=>storageMap.has(k)?storageMap.get(k):null, setItem:(k,v)=>storageMap.set(k,v) };
+const workday = (d) => startOfDay(d);
+const utils = sandbox.window.KeduReminderUtils.create({
+  getState:()=>state, getToday:()=>startOfDay(current), getCurrentDate:()=>new Date(current),
+  getNow:()=>current.getTime(), getActiveEvents:()=>state.events.filter(e=>!e.archived),
+  getStorage:()=>storage, startOfDay, toISO, fromISO, addDays, dayDiff,
+  fmtCN:toISO, lunarOccurrence:()=>null, solarOccurrence:(ev,y)=>new Date(y,ev.month-1,ev.day),
+  lastWorkdayOnOrBefore:workday, workdaysBefore:(d,n)=>addDays(d,-n),
+  quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3), quarterEnd:(y,q)=>new Date(y,q*3,0)
+});
+
+state.events.push({id:'countdown-1',title:'旅行',kind:'countdown',date:'2030-01-10',leadDays:2});
+let reminders = utils.collectNativeReminders();
+assert.equal(reminders.length,2,'countdown must create a lead reminder and a due-day reminder');
+assert.deepEqual(Array.from(reminders, x=>x.localDate).sort(),['2030-01-08','2030-01-10']);
+assert.equal(new Set(reminders.map(x=>x.requestCode)).size,2,'request codes must be unique');
+assert.ok(reminders.every(x=>x.title==='刻度 · 旅行'));
+
+state.events.push({id:'task-1',title:'交付',kind:'task',taskRule:'custom',date:'2030-01-15',leadWorkdays:2});
+reminders = utils.collectNativeReminders();
+assert.ok(reminders.some(x=>x.body.startsWith('工作事务今天截止：')), 'task must get a distinct due-day reminder');
+
+settings.notificationsEnabled = false;
+assert.equal(utils.collectNativeReminders().length,0, 'disabled notifications must produce no alarms');
+
+
+current = new Date(2030,0,1,10,0,0);
+settings.notificationsEnabled = true;
+state.events = [{id:'catchup',title:'当天事项',kind:'countdown',date:'2030-01-01',leadDays:0}];
+const blockedWriteUtils = sandbox.window.KeduReminderUtils.create({
+  getState:()=>state, getToday:()=>startOfDay(current), getCurrentDate:()=>new Date(current),
+  getNow:()=>current.getTime(), getActiveEvents:()=>state.events,
+  getStorage:()=>({getItem:()=>null,setItem:()=>{throw new Error('storage quota');}}),
+  startOfDay,toISO,fromISO,addDays,dayDiff,fmtCN:toISO,lunarOccurrence:()=>null,
+  solarOccurrence:(ev,y)=>new Date(y,ev.month-1,ev.day),lastWorkdayOnOrBefore:workday,
+  workdaysBefore:(d,n)=>addDays(d,-n),quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3),
+  quarterEnd:(y,q)=>new Date(y,q*3,0)
+});
+const firstCatchup = blockedWriteUtils.collectNativeReminders()[0].at;
+const secondCatchup = blockedWriteUtils.collectNativeReminders()[0].at;
+assert.equal(secondCatchup,firstCatchup,'same-day catch-up must remain stable when storage writes fail');
+
+const blockedReadUtils = sandbox.window.KeduReminderUtils.create({
+  getState:()=>state, getToday:()=>startOfDay(current), getCurrentDate:()=>new Date(current),
+  getNow:()=>current.getTime(), getActiveEvents:()=>state.events,
+  getStorage:()=>({getItem:()=>{throw new Error('storage unavailable');},setItem:()=>{throw new Error('storage unavailable');}}),
+  startOfDay,toISO,fromISO,addDays,dayDiff,fmtCN:toISO,lunarOccurrence:()=>null,
+  solarOccurrence:(ev,y)=>new Date(y,ev.month-1,ev.day),lastWorkdayOnOrBefore:workday,
+  workdaysBefore:(d,n)=>addDays(d,-n),quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3),
+  quarterEnd:(y,q)=>new Date(y,q*3,0)
+});
+const firstReadFailureCatchup = blockedReadUtils.collectNativeReminders()[0].at;
+const secondReadFailureCatchup = blockedReadUtils.collectNativeReminders()[0].at;
+assert.equal(secondReadFailureCatchup,firstReadFailureCatchup,'same-day catch-up must remain stable when storage reads fail');
+
+console.log('Reminder planning lead/due, task, catch-up, request-code and disabled-state tests passed.');

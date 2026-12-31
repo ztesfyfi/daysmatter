@@ -31,44 +31,16 @@ const activity = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/MainActivi
 assert.match(activity, /protected void onResume\(\).*?syncNativeReminders/s, 'returning from exact-alarm settings must resync reminders');
 console.log('Reminder scheduling lifecycle checks passed.');
 
-const app = fs.readFileSync('app.js', 'utf8');
-assert.match(app, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
-assert.match(app, /localStorage\.getItem\(storageKey\)/, 'same-day catch-up time must survive WebView restarts');
-assert.match(app, /localStorage\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
-assert.match(app, /reminderTimestamp\(fire, key\)/, 'each reminder identity must use its own stable catch-up timestamp');
-
-const fallbackStart = app.indexOf('function reminderTimestamp(date, reminderKey)');
-const fallbackEnd = app.indexOf('function reminderRequestCode', fallbackStart);
-const fallbackBody = app.slice(fallbackStart, fallbackEnd);
+const reminder = fs.readFileSync('reminder-utils.js', 'utf8');
+assert.match(reminder, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
+assert.match(reminder, /storage\.getItem\(storageKey\)/, 'same-day catch-up time must survive WebView restarts');
+assert.match(reminder, /getStorage\(\)\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
+assert.match(reminder, /reminderTimestamp\(fire, key\)/, 'each reminder identity must use its own stable catch-up timestamp');
+const fallbackStart = reminder.indexOf('function reminderTimestamp(date, reminderKey)');
+const fallbackEnd = reminder.indexOf('function reminderRequestCode', fallbackStart);
+const fallbackBody = reminder.slice(fallbackStart, fallbackEnd);
 assert.ok(fallbackBody.indexOf('catch (e)') < fallbackBody.indexOf('sameDayReminderTimes.has(storageKey)'), 'memory cache must be checked after storage read failures');
 assert.match(fallbackBody, /if \(sameDayReminderTimes\.has\(storageKey\)\) return sameDayReminderTimes\.get\(storageKey\)/, 'memory cache must also be reused when reads work but writes fail');
-
-{
-  const timestampMatch = app.match(/function reminderTimestamp\(date, reminderKey\) \{[\s\S]*?\n  \}/);
-  assert.ok(timestampMatch, 'reminderTimestamp implementation must be extractable for behavior testing');
-  const originalNow = Date.now;
-  const fixedNow = new Date(2026, 11, 21, 10, 0, 0).getTime();
-  Date.now = () => fixedNow;
-  try {
-    const day = new Date(2026, 11, 21, 0, 0, 0);
-    const toISO = value => value.getFullYear() + '-' + String(value.getMonth() + 1).padStart(2, '0') + '-' + String(value.getDate()).padStart(2, '0');
-    const cache = new Map();
-    const state = { settings: { reminderHour: 9, reminderMinute: 0 } };
-    const blockedWriteWindow = { localStorage: { getItem: () => null, setItem: () => { throw new Error('storage quota'); } } };
-    const createTimestamp = new Function('state', 'TODAY', 'toISO', 'window', 'sameDayReminderTimes', 'return (' + timestampMatch[0] + ');');
-    const getTimestamp = createTimestamp(state, day, toISO, blockedWriteWindow, cache);
-    const timestamp = getTimestamp(day, 'event|due');
-    assert.equal(getTimestamp(day, 'event|due'), timestamp, 'repeated syncs must reuse the same timestamp when localStorage writes fail');
-
-    const blockedReadWindow = { localStorage: { getItem: () => { throw new Error('storage unavailable'); }, setItem: () => { throw new Error('storage unavailable'); } } };
-    const secondCache = new Map();
-    const getTimestampWithBlockedRead = createTimestamp(state, day, toISO, blockedReadWindow, secondCache);
-    const secondTimestamp = getTimestampWithBlockedRead(day, 'event|due');
-    assert.equal(getTimestampWithBlockedRead(day, 'event|due'), secondTimestamp, 'repeated syncs must reuse the same timestamp when localStorage reads fail');
-  } finally {
-    Date.now = originalNow;
-  }
-}
 
 assert.match(source, /ReminderReceiver\.wasFired\(context, firedKey\)/, "expired reminders must be checked against persisted delivery state");
 assert.match(source, /at = System\.currentTimeMillis\(\) \+ 60L \* 1000L/, "expired but unfired reminders must receive a catch-up alarm instead of being discarded");
@@ -81,9 +53,9 @@ assert.match(receiver, /getNotificationChannel\(ReminderScheduler\.CHANNEL_ID\)/
 assert.match(receiver, /channel\.getImportance\(\) == NotificationManager\.IMPORTANCE_NONE/, "a user-disabled reminder channel must remain retryable");
 assert.match(receiver, /POST_NOTIFICATIONS/, "Android 13 notification permission must be checked before marking delivery");
 
-assert.match(app, /localDate: toISO\(fire\)/, "native reminder payloads must retain the intended local calendar date");
-assert.match(app, /localHour: Number\(state\.settings\.reminderHour\) \|\| 0/);
-assert.match(app, /localMinute: Number\(state\.settings\.reminderMinute\) \|\| 0/);
+assert.match(reminder, /localDate: toISO\(fire\)/, "native reminder payloads must retain the intended local calendar date");
+assert.match(reminder, /localHour: Number\(state\.settings\.reminderHour\) \|\| 0/);
+assert.match(reminder, /localMinute: Number\(state\.settings\.reminderMinute\) \|\| 0/);
 assert.match(source, /rebaseLocalTime\(JSONObject item\)/, "restoration must rebuild wall-clock timestamps in the current time zone");
 assert.match(source, /Calendar\.getInstance\(\)/);
 assert.match(source, /replaceInternal\(context, plan\.toString\(\), false\)/, "clock changes must not preserve stale UTC catch-up timestamps");
