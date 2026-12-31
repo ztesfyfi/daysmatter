@@ -14,6 +14,7 @@ let current = new Date(2030,0,1,8,0,0);
 const settings = { notificationsEnabled: true, reminderHour: 9, reminderMinute: 0 };
 const state = { settings, events: [] };
 const storageMap = new Map();
+const firedReminderKeys = new Set();
 const storage = { getItem:k=>storageMap.has(k)?storageMap.get(k):null, setItem:(k,v)=>storageMap.set(k,v) };
 const workday = (d) => startOfDay(d);
 const cycleSandbox = { window: {} };
@@ -32,7 +33,8 @@ const utils = sandbox.window.KeduReminderUtils.create({
   quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3), quarterEnd:(y,q)=>new Date(y,q*3,0),
   nextTaskOccurrences: taskCycles.nextOccurrences,
   isWorkday: (date) => toISO(date) === '2030-01-05'
-    || (toISO(date) !== '2030-01-04' && date.getDay() !== 0 && date.getDay() !== 6)
+    || (toISO(date) !== '2030-01-04' && date.getDay() !== 0 && date.getDay() !== 6),
+  isReminderFired: (key) => firedReminderKeys.has(key)
 });
 
 state.events.push({id:'countdown-1',title:'旅行',kind:'countdown',date:'2030-01-10',leadDays:2});
@@ -64,6 +66,26 @@ assert.ok(payload.calendar.forceWorkdays.includes('2030-01-05'),
   'calendar snapshot must preserve user-added weekend workdays');
 assert.ok(payload.calendar.forceHolidays.includes('2030-01-04'),
   'calendar snapshot must preserve user-added weekday holidays');
+
+const dailyItems = reminders.filter(x=>x.title==='刻度 · 每日巡检');
+const dailyLead = dailyItems.find(x=>x.recurrence.phase==='lead');
+const dailyDue = dailyItems.find(x=>x.recurrence.phase==='due');
+firedReminderKeys.add(dailyLead.key);
+payload = utils.collectNativeReminders();
+reminders = payload.items;
+const afterLead = reminders.filter(x=>x.title==='刻度 · 每日巡检');
+assert.ok(afterLead.some(x=>x.recurrence.phase==='due' && x.recurrence.currentDueDate==='2030-01-02'),
+  'sync after lead delivery must preserve the still-pending due phase');
+assert.ok(afterLead.some(x=>x.recurrence.phase==='lead' && x.recurrence.currentDueDate==='2030-01-03'),
+  'sync after lead delivery must preserve the next lead chain');
+firedReminderKeys.add(dailyDue.key);
+payload = utils.collectNativeReminders();
+reminders = payload.items;
+const afterBoth = reminders.filter(x=>x.title==='刻度 · 每日巡检');
+assert.ok(afterBoth.some(x=>x.recurrence.phase==='lead' && x.recurrence.currentDueDate==='2030-01-03'),
+  'sync after both phases must move the lead chain forward');
+assert.ok(afterBoth.some(x=>x.recurrence.phase==='due' && x.recurrence.currentDueDate==='2030-01-03'),
+  'sync after both phases must move the due chain forward');
 
 
 settings.notificationsEnabled = false;
