@@ -176,7 +176,11 @@
     return m;
   }
 
-    return Object.freeze({ buildModel });
+    return Object.freeze({
+      quarterOf, quarterEnd, currentQuarter,
+      solarOccurrence, lunarOccurrence, nextAnniversary, isSpecialOrdinal,
+      buildModel
+    });
   }
 
   window.KeduEventModel = Object.freeze({ create: createEventModel });
