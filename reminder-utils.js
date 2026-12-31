@@ -64,6 +64,16 @@
           cursor.setDate(cursor.getDate() + 1);
         }
       }
+      // Personal overrides are explicit and may legitimately extend beyond the
+      // bundled calendar range; carry them even when the baseline falls back to weekends.
+      const settings = getState().settings || {};
+      const extraWorkdays = new Set(settings.extraWorkdays || []);
+      for (const date of extraWorkdays) {
+        if (!forceWorkdays.includes(date)) forceWorkdays.push(date);
+      }
+      for (const date of (settings.extraHolidays || [])) {
+        if (!extraWorkdays.has(date) && !forceHolidays.includes(date)) forceHolidays.push(date);
+      }
       return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
     }
 
