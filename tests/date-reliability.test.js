@@ -27,11 +27,11 @@ assert.match(app, /function refreshDateState\(\)/, 'date rollover must refresh a
 assert.match(workday, /function clearHolidayCache\(\)[\s\S]*?holidayCache\.clear\(\)/, 'workday module must expose cache invalidation');
 assert.match(app, /clearHolidayCache\(\);\s*render\(\);\s*syncNativeReminders\(\)/, 'date rollover must refresh UI and native reminders');
 
-assert.match(reminder, /addOne\(ev, due, fire, suffix, 'lead'\)/, 'lead-time reminder must remain scheduled');
-assert.match(reminder, /addOne\(ev, due, due, suffix, 'due'\)/, 'due-day reminder must be separately scheduled');
+assert.match(reminder, /addOne\(ev, due, fire, ev\.taskRule, 'lead',/, 'lead-time reminder must remain scheduled');
+assert.match(reminder, /addOne\(ev, due, due, ev\.taskRule, 'due',/, 'due-day reminder must be separately scheduled');
 assert.match(reminder, /while \(usedCodes\.has\(code\)\)/, 'request code collisions must be resolved within the plan');
 assert.match(app, /function activeEvents\(\)\s*\{\s*return state\.events\.filter\(\(e\) => !e\.archived\);/, 'active event provider must exclude archived events');
 assert.match(reminder, /for \(const ev of getActiveEvents\(\)\)/, 'native reminders must consume only the active event provider');
-assert.match(reminder, /delete item\.key/, 'internal stable key must not leak into the native reminder payload');
+assert.match(reminder, /if \(!item\.recurrence\) delete item\.key/, 'only recurring items retain stable semantic keys for native chain advancement');
 
 console.log('Date, reminder, ordering and archive regression checks passed.');
