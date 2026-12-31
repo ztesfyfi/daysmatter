@@ -20,8 +20,8 @@ assert.match(app, /e\.target\.closest\('\.row-drag-handle'\)/, 'mobile drag must
 assert.match(css, /\.row-drag-handle[\s\S]*?touch-action: none/, 'drag handle must prevent browser scroll gestures from cancelling a drag');
 const eventRenderer = fs.readFileSync('event-renderer.js', 'utf8');
 assert.match(eventRenderer, /第 \$\{m\.ordinal\} 周年/, 'anniversary row metadata must retain anniversary count');
-assert.match(app, /numberText\.length >= 5 \? ' num-long'/, 'five-digit countdowns must use compact typography');
-assert.match(app, /const meta = m\.dueDate \? fmtCN\(m\.dueDate\) : m\.dateText/, 'second row must show date only, without weekday or lunar details');
+assert.match(eventRenderer, /numberText\.length >= 5 \? ' num-long'/, 'five-digit countdowns must use compact typography');
+assert.match(eventRenderer, /const meta = m\.dueDate \? fmtCN\(m\.dueDate\) : m\.dateText/, 'second row must show date only, without weekday or lunar details');
 assert.match(html, /没有对应闰月时，系统会按同月平月日期计算/, 'leap-month fallback must be explained to users');
 assert.match(app, /function refreshDateState\(\)/, 'date rollover must refresh application state');
 assert.match(workday, /function clearHolidayCache\(\)[\s\S]*?holidayCache\.clear\(\)/, 'workday module must expose cache invalidation');
