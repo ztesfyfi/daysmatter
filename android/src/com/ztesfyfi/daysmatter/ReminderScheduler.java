@@ -310,7 +310,7 @@ public final class ReminderScheduler {
             java.util.ArrayList<JSONObject> additions = new java.util.ArrayList<>();
 
             if ("lead".equals(phase)) {
-                addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                addRecurringIfMissing(replacement, additions, existingKeys,
                         createRecurringItem(current, recurrence, nextLeadDueDate,
                                 "lead", nextLeadFireDate, usedCodes));
                 if (leadWorkdays > 0 && !counterpartPending) {
@@ -345,7 +345,7 @@ public final class ReminderScheduler {
     }
 
     private static void addRecurringIfMissing(JSONArray plan, java.util.List<JSONObject> additions,
-            java.util.Set<String> existingKeys, java.util.Set<Integer> usedCodes, JSONObject item) {
+            java.util.Set<String> existingKeys, JSONObject item) {
         String key = item.optString("key", "");
         if (key.isEmpty() || existingKeys.contains(key)) return;
         plan.put(item);
