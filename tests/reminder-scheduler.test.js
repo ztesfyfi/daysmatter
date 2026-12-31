@@ -55,6 +55,10 @@ assert.match(source, /at = System\.currentTimeMillis\(\) \+ 60L \* 1000L/, "expi
 assert.match(source, /intent\.putExtra\("firedKey", firedKey\)/, "the stable reminder key must reach the receiver");
 const receiver = fs.readFileSync("android/src/com/ztesfyfi/daysmatter/ReminderReceiver.java", "utf8");
 assert.match(receiver, /static boolean wasFired/);
+assert.match(receiver, /synchronized \\(ReminderReceiver\\.class\\)/,
+  'exact and backup broadcasts must serialize their fired check and notification');
+assert.match(receiver, /ReminderScheduler\\.advanceRecurring\\(context, firedKey\\)/,
+  'successful recurring deliveries must replenish their native chain');
 assert.match(receiver, /markFired\(context, firedKey\)/, "a reminder is marked fired only after notification succeeds");
 assert.match(receiver, /nm\.areNotificationsEnabled\(\)/, "blocked notifications must not be marked as delivered");
 assert.match(receiver, /getNotificationChannel\(ReminderScheduler\.CHANNEL_ID\)/, "disabled notification channels must not be marked as delivered");
