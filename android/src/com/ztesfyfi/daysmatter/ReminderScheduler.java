@@ -227,9 +227,16 @@ public final class ReminderScheduler {
             JSONObject calendar = new JSONObject(prefs.getString(CALENDAR_KEY, "{}"));
             NativeRecurringReminder.WorkdayCalendar calendarRules = readWorkdayCalendar(calendar);
             String rule = recurrence.optString("rule", "");
-            String due = NativeRecurringReminder.nextDue(rule,
-                    recurrence.optString("anchorDate", ""),
+            String anchorDate = recurrence.optString("anchorDate", "");
+            String due = NativeRecurringReminder.nextDue(rule, anchorDate,
                     recurrence.optString("currentDueDate", ""), calendarRules);
+            String today = localToday();
+            int skipped = 0;
+            // Do not emit a burst of stale daily/weekly occurrences after a long shutdown.
+            while (due.compareTo(today) < 0 && skipped++ < 10000) {
+                due = NativeRecurringReminder.nextDue(rule, anchorDate, due, calendarRules);
+            }
+            if (skipped >= 10000) throw new IllegalStateException("周期提醒跳过次数超出安全上限");
             if (due.compareTo("2100-12-31") > 0) return;
             String phase = recurrence.optString("phase", "lead");
             int leadWorkdays = recurrence.optInt("leadWorkdays", 0);
@@ -291,6 +298,13 @@ public final class ReminderScheduler {
             for (int i = 0; i < holidayValues.length(); i++) holidays.add(holidayValues.optString(i));
         }
         return new NativeRecurringReminder.WorkdayCalendar(workdays, holidays);
+    }
+
+    private static String localToday() {
+        Calendar today = Calendar.getInstance();
+        return String.format(java.util.Locale.US, "%04d-%02d-%02d",
+                today.get(Calendar.YEAR), today.get(Calendar.MONTH) + 1,
+                today.get(Calendar.DAY_OF_MONTH));
     }
 
     private static long localTimestamp(String date, int hour, int minute) throws Exception {
