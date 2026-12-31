@@ -345,6 +345,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean wasReminderFired(String key) {
+            return ReminderReceiver.wasFired(MainActivity.this, key);
+        }
+
+        @JavascriptInterface
         public boolean hasNotificationPermission() {
             return Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
         }
