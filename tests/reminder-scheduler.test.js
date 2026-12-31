@@ -1,3 +1,6 @@
+assert.match(s, /nextTaskOccurrences\\(ev, today, 1\\)/,
+  'only one seed occurrence per phase should be scheduled; native code replenishes it');
+assert.match(s, /buildWorkdaySnapshot/, 'native recurrence must receive the JS workday policy snapshot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const source = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/ReminderScheduler.java', 'utf8');
@@ -9,6 +12,11 @@ assert.match(replaceBody, /nextCodes\.add\(code\).*?throw new IllegalArgumentExc
 assert.match(replaceBody, /catch \(Exception failure\).*?scheduleItem\(context, am, old\).*?throw failure/s, 'failed replacement must restore the previous plan');
 assert.match(source, /FLAG_UPDATE_CURRENT \| PendingIntent\.FLAG_IMMUTABLE/, 'stable PendingIntent identity must update reminder payload');
 assert.match(source, /Log\.e\(TAG, "Failed to restore saved reminder alarms", failure\)/, 'restore failures must be diagnosable rather than silently swallowed');
+assert.match(source, /CALENDAR_KEY/, 'recurrence workday snapshot must be persisted separately');
+assert.match(source, /advanceRecurring\\(Context context, String firedKey\\)/,
+  'native scheduler must expose rolling recurrence advancement');
+assert.match(source, /putString\\(KEY, replacement\\.toString\\(\\)\\)\\.commit\\(\\)/,
+  'next occurrence must be persisted before scheduling');
 const boot = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/ReminderBootReceiver.java', 'utf8');
 const manifest = fs.readFileSync('android/AndroidManifest.xml', 'utf8');
 assert.match(boot, /ACTION_BOOT_COMPLETED/);
