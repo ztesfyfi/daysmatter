@@ -138,8 +138,8 @@
       m.dueDate = deadline;
       m.days = dayDiff(today, deadline);
       m.overdue = ev.taskRule === 'custom' && m.days < 0;
-      m.workdaysLeft = m.overdue ? 0 : workdaysBetween(today, deadline);
-      m.daysUnit = '个工作日';
+      m.workdaysLeft = m.overdue ? 0 : (ev.taskRule === 'daily' ? Math.max(0, m.days) : workdaysBetween(today, deadline));
+      m.daysUnit = ev.taskRule === 'daily' ? '天' : '个工作日';
       m.startDate = workdaysBefore(deadline, ev.leadWorkdays || 0);
     }
 
@@ -169,14 +169,16 @@
       m.stateText = '今天'; m.stateKind = 'active';
     } else if (m.active) {
       m.stateText = ev.kind === 'task'
-        ? `还剩 ${m.workdaysLeft} 个工作日`
+        ? (ev.taskRule === 'daily' ? `还剩 ${m.days} 天` : `还剩 ${m.workdaysLeft} 个工作日`)
         : `还剩 ${m.days} 天`;
       m.stateKind = 'active';
     } else if (m.days > 0 && dayDiff(today, m.startDate) <= 7 && dayDiff(today, m.startDate) > 0) {
       m.stateText = `${dayDiff(today, m.startDate)} 天后开始提醒`;
       m.stateKind = 'soon';
     } else {
-      m.stateText = ev.kind === 'task' ? `还有 ${m.workdaysLeft} 个工作日` : `还有 ${m.days} 天`;
+      m.stateText = ev.kind === 'task'
+        ? (ev.taskRule === 'daily' ? `还有 ${m.days} 天` : `还有 ${m.workdaysLeft} 个工作日`)
+        : `还有 ${m.days} 天`;
       m.stateKind = 'idle';
     }
 
