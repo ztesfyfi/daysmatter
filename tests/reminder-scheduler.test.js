@@ -34,7 +34,7 @@ assert.match(manifest, /android\.intent\.action\.BOOT_COMPLETED/);
 assert.match(manifest, /android\.intent\.action\.MY_PACKAGE_REPLACED/);
 const activity = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/MainActivity.java', 'utf8');
 assert.match(activity, /protected void onResume\(\).*?syncNativeReminders/s, 'returning from exact-alarm settings must resync reminders');
-assert.match(activity, /wasReminderFired\\(String key\\)/,
+assert.match(activity, /wasReminderFired\(String key\)/,
   'WebView planner must query native fired markers before reseeding a phase');
 console.log('Reminder scheduling lifecycle checks passed.');
 
@@ -57,9 +57,9 @@ assert.match(source, /at = System\.currentTimeMillis\(\) \+ 60L \* 1000L/, "expi
 assert.match(source, /intent\.putExtra\("firedKey", firedKey\)/, "the stable reminder key must reach the receiver");
 const receiver = fs.readFileSync("android/src/com/ztesfyfi/daysmatter/ReminderReceiver.java", "utf8");
 assert.match(receiver, /static boolean wasFired/);
-assert.match(receiver, /synchronized \\(ReminderReceiver\\.class\\)/,
+assert.match(receiver, /synchronized \(ReminderReceiver\.class\)/,
   'exact and backup broadcasts must serialize their fired check and notification');
-assert.match(receiver, /ReminderScheduler\\.advanceRecurring\\(context, firedKey\\)/,
+assert.match(receiver, /ReminderScheduler\.advanceRecurring\(context, firedKey\)/,
   'successful recurring deliveries must replenish their native chain');
 assert.match(receiver, /markFired\(context, firedKey\)/, "a reminder is marked fired only after notification succeeds");
 assert.match(receiver, /nm\.areNotificationsEnabled\(\)/, "blocked notifications must not be marked as delivered");
