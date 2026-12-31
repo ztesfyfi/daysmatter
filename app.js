@@ -222,7 +222,7 @@
 
   /* ---------------- 渲染 ---------------- */
   const $ = (s) => document.querySelector(s);
-  const $ = (s) => Array.from(document.querySelectorAll(s));
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
 
   const eventRenderer = KeduEventRenderer.create({ escapeHtml: esc, formatDate: fmtCN });
   const { rowHTML, bookRow } = eventRenderer;
