@@ -214,7 +214,11 @@
     workdaysBefore,
     startOfDay
   });
-  const { buildModel } = eventModel;
+  const {
+    quarterOf, quarterEnd, currentQuarter,
+    solarOccurrence, lunarOccurrence, nextAnniversary, isSpecialOrdinal,
+    buildModel
+  } = eventModel;
 
   /* ---------------- 渲染 ---------------- */
   const $ = (s) => document.querySelector(s);
