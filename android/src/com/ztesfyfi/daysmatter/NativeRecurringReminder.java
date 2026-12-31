@@ -2,20 +2,27 @@ package com.ztesfyfi.daysmatter;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Locale;
 import java.util.GregorianCalendar;
+import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 /** Pure calendar/recurrence calculations used by the background reminder receiver. */
 final class NativeRecurringReminder {
     private static final String DATE_FORMAT = "yyyy-MM-dd";
     private NativeRecurringReminder() {}
 
+    static final class WorkdayCalendar {
+        final Set<String> forceWorkdays;
+        final Set<String> forceHolidays;
+        WorkdayCalendar(Set<String> workdays, Set<String> holidays) {
+            forceWorkdays = workdays;
+            forceHolidays = holidays;
+        }
+    }
+
     static String nextDue(String rule, String anchorDate, String currentDueDate,
-            JSONObject calendarData) throws Exception {
+            WorkdayCalendar calendarData) throws Exception {
         Calendar anchor = parse(anchorDate);
         Calendar current = parse(currentDueDate);
         Calendar candidate;
@@ -70,7 +77,7 @@ final class NativeRecurringReminder {
     }
 
     static String fireDate(String dueDate, String phase, int leadWorkdays,
-            JSONObject calendarData) throws Exception {
+            WorkdayCalendar calendarData) throws Exception {
         Calendar due = parse(dueDate);
         if (!"lead".equals(phase) || leadWorkdays <= 0) return format(due);
         Calendar cursor = (Calendar) due.clone();
@@ -89,8 +96,8 @@ final class NativeRecurringReminder {
         value.set(Calendar.YEAR, (int) (total / 12L));
         value.set(Calendar.MONTH, (int) (total % 12L));
         value.set(Calendar.DAY_OF_MONTH, 1);
-        int day = Math.min(anchor.get(Calendar.DAY_OF_MONTH), value.getActualMaximum(Calendar.DAY_OF_MONTH));
-        value.set(Calendar.DAY_OF_MONTH, day);
+        value.set(Calendar.DAY_OF_MONTH,
+                Math.min(anchor.get(Calendar.DAY_OF_MONTH), value.getActualMaximum(Calendar.DAY_OF_MONTH)));
         return value;
     }
 
@@ -101,7 +108,7 @@ final class NativeRecurringReminder {
         return copy;
     }
 
-    private static Calendar lastWorkdayOnOrBefore(Calendar date, JSONObject calendarData) throws Exception {
+    private static Calendar lastWorkdayOnOrBefore(Calendar date, WorkdayCalendar calendarData) {
         Calendar cursor = (Calendar) date.clone();
         int guard = 0;
         while (!isWorkday(cursor, calendarData) && guard++ < 370) {
@@ -111,24 +118,14 @@ final class NativeRecurringReminder {
         return cursor;
     }
 
-    private static boolean isWorkday(Calendar date, JSONObject calendarData) {
-        if (calendarData == null) return date.get(Calendar.DAY_OF_WEEK) != Calendar.SATURDAY
-                && date.get(Calendar.DAY_OF_WEEK) != Calendar.SUNDAY;
+    private static boolean isWorkday(Calendar date, WorkdayCalendar calendarData) {
         String key = format(date);
-        JSONArray forceWorkdays = calendarData.optJSONArray("forceWorkdays");
-        JSONArray forceHolidays = calendarData.optJSONArray("forceHolidays");
-        if (contains(forceWorkdays, key)) return true;
-        if (contains(forceHolidays, key)) return false;
+        if (calendarData != null) {
+            if (calendarData.forceWorkdays != null && calendarData.forceWorkdays.contains(key)) return true;
+            if (calendarData.forceHolidays != null && calendarData.forceHolidays.contains(key)) return false;
+        }
         return date.get(Calendar.DAY_OF_WEEK) != Calendar.SATURDAY
                 && date.get(Calendar.DAY_OF_WEEK) != Calendar.SUNDAY;
-    }
-
-    private static boolean contains(JSONArray values, String target) {
-        if (values == null) return false;
-        for (int i = 0; i < values.length(); i++) {
-            if (target.equals(values.optString(i))) return true;
-        }
-        return false;
     }
 
     private static Calendar parse(String value) throws Exception {
@@ -153,8 +150,7 @@ final class NativeRecurringReminder {
     }
 
     private static long dayDistance(Calendar from, Calendar to) {
-        long a = utcDay(from), b = utcDay(to);
-        return (b - a) / 86400000L;
+        return (utcDay(to) - utcDay(from)) / 86400000L;
     }
 
     private static long utcDay(Calendar value) {
