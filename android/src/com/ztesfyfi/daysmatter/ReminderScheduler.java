@@ -332,8 +332,7 @@ public final class ReminderScheduler {
                         createRecurringItem(current, recurrence, nextDueDate,
                                 "due", nextDueDate, usedCodes));
                 if (leadWorkdays > 0 && !counterpartPending) {
-                    addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
-                            createRecurringItem(current, recurrence, nextLeadDueDate,
+                    addRecurringIfMissing(replacement, additions, existingKeys, createRecurringItem(current, recurrence, nextLeadDueDate,
                                     "lead", nextLeadFireDate, usedCodes));
                 }
             } else {
