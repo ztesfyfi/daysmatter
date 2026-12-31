@@ -242,69 +242,142 @@ public final class ReminderScheduler {
             NativeRecurringReminder.WorkdayCalendar calendarRules = readWorkdayCalendar(calendar);
             String rule = recurrence.optString("rule", "");
             String anchorDate = recurrence.optString("anchorDate", "");
-            String due = NativeRecurringReminder.nextDue(rule, anchorDate,
-                    recurrence.optString("currentDueDate", ""), calendarRules);
-            String today = localToday();
-            int skipped = 0;
-            // Do not emit a burst of stale daily/weekly occurrences after a long shutdown.
-            while (due.compareTo(today) < 0 && skipped++ < 10000) {
-                due = NativeRecurringReminder.nextDue(rule, anchorDate, due, calendarRules);
-            }
-            if (skipped >= 10000) throw new IllegalStateException("周期提醒跳过次数超出安全上限");
+            String eventId = recurrence.optString("eventId", "");
+            String currentDueDate = recurrence.optString("currentDueDate", "");
             String phase = recurrence.optString("phase", "lead");
             int leadWorkdays = recurrence.optInt("leadWorkdays", 0);
-            String fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendarRules);
-            int skippedLead = 0;
-            // The current occurrence has already delivered its lead phase. Do not
-            // turn overlapping future lead windows into an endless stream of catch-ups.
-            while ("lead".equals(phase) && fireDate.compareTo(today) < 0 && skippedLead++ < 10000) {
-                due = NativeRecurringReminder.nextDue(rule, anchorDate, due, calendarRules);
-                fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendarRules);
-            }
-            if (skippedLead >= 10000) throw new IllegalStateException("周期提前提醒跳过次数超出安全上限");
+            String today = localToday();
 
-            JSONObject next = new JSONObject(current.toString());
-            JSONObject nextRecurrence = new JSONObject(recurrence.toString());
-            nextRecurrence.put("currentDueDate", due);
-            next.put("recurrence", nextRecurrence);
-            String nextKey = recurrence.optString("eventId", "") + "|" + rule + "|"
-                    + phase + "|" + due + "|" + fireDate;
-            next.put("key", nextKey);
-            int code = requestCode(nextKey);
-            java.util.HashSet<Integer> used = new java.util.HashSet<>();
+            // The due chain always advances to the next due date, even if the
+            // corresponding lead window is already past.
+            String nextDueDate = NativeRecurringReminder.nextDue(rule, anchorDate,
+                    currentDueDate, calendarRules);
+            int skipped = 0;
+            while (nextDueDate.compareTo(today) < 0 && skipped++ < 10000) {
+                nextDueDate = NativeRecurringReminder.nextDue(rule, anchorDate,
+                        nextDueDate, calendarRules);
+            }
+            if (skipped >= 10000) throw new IllegalStateException("周期提醒跳过次数超出安全上限");
+
+            // The lead chain may need to skip several overlapping occurrences.
+            String nextLeadDueDate = nextDueDate;
+            String nextLeadFireDate = NativeRecurringReminder.fireDate(
+                    nextLeadDueDate, "lead", leadWorkdays, calendarRules);
+            while (leadWorkdays > 0 && nextLeadFireDate.compareTo(today) < 0 && skipped++ < 10000) {
+                nextLeadDueDate = NativeRecurringReminder.nextDue(rule, anchorDate,
+                        nextLeadDueDate, calendarRules);
+                while (nextLeadDueDate.compareTo(today) < 0 && skipped++ < 10000) {
+                    nextLeadDueDate = NativeRecurringReminder.nextDue(rule, anchorDate,
+                            nextLeadDueDate, calendarRules);
+                }
+                nextLeadFireDate = NativeRecurringReminder.fireDate(
+                        nextLeadDueDate, "lead", leadWorkdays, calendarRules);
+            }
+            if (skipped >= 10000) throw new IllegalStateException("周期提前提醒跳过次数超出安全上限");
+
+            String counterpartPhase = "lead".equals(phase) ? "due" : "lead";
+            boolean counterpartPending = false;
             for (int i = 0; i < saved.length(); i++) {
                 if (i == currentIndex) continue;
                 JSONObject item = saved.optJSONObject(i);
-                if (item != null) used.add(item.optInt("requestCode"));
+                if (item == null) continue;
+                JSONObject other = item.optJSONObject("recurrence");
+                if (other != null && eventId.equals(other.optString("eventId", ""))
+                        && rule.equals(other.optString("rule", ""))
+                        && currentDueDate.equals(other.optString("currentDueDate", ""))
+                        && counterpartPhase.equals(other.optString("phase", ""))) {
+                    counterpartPending = true;
+                    break;
+                }
             }
-            while (used.contains(code)) code = code >= 0x7fffffff ? 1 : code + 1;
-            next.put("requestCode", code);
-            next.put("localDate", fireDate);
-            next.put("at", localTimestamp(fireDate,
-                    current.optInt("localHour", 9), current.optInt("localMinute", 0)));
-            if (next.optLong("at", 0L) <= System.currentTimeMillis()) {
-                next.put("at", System.currentTimeMillis() + 60L * 1000L);
+
+            java.util.HashSet<Integer> usedCodes = new java.util.HashSet<>();
+            java.util.HashSet<String> existingKeys = new java.util.HashSet<>();
+            for (int i = 0; i < saved.length(); i++) {
+                if (i == currentIndex) continue;
+                JSONObject item = saved.optJSONObject(i);
+                if (item != null) {
+                    usedCodes.add(item.optInt("requestCode"));
+                    String key = item.optString("key", "");
+                    if (!key.isEmpty()) existingKeys.add(key);
+                }
             }
-            String dateText = due.substring(0, 4) + "年" + Integer.parseInt(due.substring(5, 7))
-                    + "月" + Integer.parseInt(due.substring(8, 10)) + "日";
-            next.put("body", "due".equals(phase)
-                    ? "工作事务今天截止：" + dateText : "工作事务截止日：" + dateText);
 
             JSONArray replacement = new JSONArray();
             for (int i = 0; i < saved.length(); i++) {
                 if (i != currentIndex) replacement.put(saved.getJSONObject(i));
             }
-            replacement.put(next);
+            java.util.ArrayList<JSONObject> additions = new java.util.ArrayList<>();
+
+            if ("lead".equals(phase)) {
+                addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                        createRecurringItem(current, recurrence, nextLeadDueDate,
+                                "lead", nextLeadFireDate, usedCodes));
+                if (leadWorkdays > 0 && !counterpartPending) {
+                    addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                            createRecurringItem(current, recurrence, nextDueDate,
+                                    "due", nextDueDate, usedCodes));
+                }
+            } else if ("due".equals(phase)) {
+                addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                        createRecurringItem(current, recurrence, nextDueDate,
+                                "due", nextDueDate, usedCodes));
+                if (leadWorkdays > 0 && !counterpartPending) {
+                    addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                            createRecurringItem(current, recurrence, nextLeadDueDate,
+                                    "lead", nextLeadFireDate, usedCodes));
+                }
+            } else {
+                throw new IllegalArgumentException("Unsupported reminder phase: " + phase);
+            }
+
             if (!prefs.edit().putString(KEY, replacement.toString()).commit()) {
                 throw new IllegalStateException("无法保存下一次周期提醒");
             }
             AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             if (am == null) throw new IllegalStateException("AlarmManager 不可用");
             cancel(context, am, current.optInt("requestCode"));
-            scheduleItem(context, am, next);
+            // If scheduling fails, the new plan is already durable and restore() can retry it.
+            for (JSONObject addition : additions) scheduleItem(context, am, addition);
         } catch (Exception failure) {
             Log.e(TAG, "Failed to advance recurring reminder", failure);
         }
+    }
+
+    private static void addRecurringIfMissing(JSONArray plan, java.util.List<JSONObject> additions,
+            java.util.Set<String> existingKeys, java.util.Set<Integer> usedCodes, JSONObject item) {
+        String key = item.optString("key", "");
+        if (key.isEmpty() || existingKeys.contains(key)) return;
+        plan.put(item);
+        additions.add(item);
+        existingKeys.add(key);
+    }
+
+    private static JSONObject createRecurringItem(JSONObject source, JSONObject recurrence,
+            String due, String phase, String fireDate, java.util.Set<Integer> usedCodes) throws Exception {
+        JSONObject next = new JSONObject(source.toString());
+        JSONObject nextRecurrence = new JSONObject(recurrence.toString());
+        nextRecurrence.put("currentDueDate", due);
+        nextRecurrence.put("phase", phase);
+        next.put("recurrence", nextRecurrence);
+        String key = recurrence.optString("eventId", "") + "|" + recurrence.optString("rule", "")
+                + "|" + phase + "|" + due + "|" + fireDate;
+        next.put("key", key);
+        int code = requestCode(key);
+        while (usedCodes.contains(code)) code = code >= 0x7fffffff ? 1 : code + 1;
+        usedCodes.add(code);
+        next.put("requestCode", code);
+        next.put("localDate", fireDate);
+        next.put("at", localTimestamp(fireDate,
+                source.optInt("localHour", 9), source.optInt("localMinute", 0)));
+        if (next.optLong("at", 0L) <= System.currentTimeMillis()) {
+            next.put("at", System.currentTimeMillis() + 60L * 1000L);
+        }
+        String dateText = due.substring(0, 4) + "年" + Integer.parseInt(due.substring(5, 7))
+                + "月" + Integer.parseInt(due.substring(8, 10)) + "日";
+        next.put("body", "due".equals(phase)
+                ? "工作事务今天截止：" + dateText : "工作事务截止日：" + dateText);
+        return next;
     }
 
     private static NativeRecurringReminder.WorkdayCalendar readWorkdayCalendar(JSONObject data) {
