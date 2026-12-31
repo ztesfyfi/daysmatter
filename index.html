@@ -184,7 +184,7 @@
         <input type="text" id="fTitle" maxlength="40" placeholder="例如：结婚纪念日 / 项目上线 / 季度结账" autocomplete="off">
       </div>
 
-      <label class="checkline"><input type="checkbox" id="fPinned"> 置顶此事件（优先显示在列表和头条）</label>
+      <label class="checkline"><input type="checkbox" id="fPinned"> 置顶此事件（仅影响首页头条，不改变清单顺序）</label>
       <div class="set-row" id="eventOrderControls" hidden><span class="label">自定义顺序</span><span class="spacer"></span><button type="button" class="btn btn-ghost btn-sm" id="btnMoveUp">上移</button><button type="button" class="btn btn-ghost btn-sm" id="btnMoveDown">下移</button></div>
       <div class="field">
         <span class="label">类型</span>
@@ -318,7 +318,7 @@
             <option value="custom">自定义日期（周末为默认休息日）</option>
           </select>
         </div>
-        <p class="set-desc">官方模式内置国务院办公厅公布的 2023—2027 年放假与补班安排；2028 年及以后尚无本应用内置的官方年度表，采用节日推算作为参考，可能与实际调休不同。个人补班日优先级最高，其次是个人休息日。所有日期均保存在本机。</p>
+        <p class="set-desc">精确官方数据仅覆盖 2023—2027 年（国务院办公厅已公布的放假与补班安排）。2028 年及以后没有内置官方年度表，使用节日推算作参考，绝非官方调休结果，可能与实际安排不同。个人补班日优先级最高，其次是个人休息日。所有日期均保存在本机。</p>
         <div class="field"><label for="setHolidays">额外休息日</label><textarea id="setHolidays" rows="3" placeholder="每行一个日期，例如：2026-02-16"></textarea></div>
         <div class="field"><label for="setWorkdays">调休补班日（算工作日）</label><textarea id="setWorkdays" rows="3" placeholder="每行一个日期，例如：2026-02-14"></textarea></div>
       </section>
