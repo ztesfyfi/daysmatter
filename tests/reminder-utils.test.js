@@ -16,13 +16,21 @@ const state = { settings, events: [] };
 const storageMap = new Map();
 const storage = { getItem:k=>storageMap.has(k)?storageMap.get(k):null, setItem:(k,v)=>storageMap.set(k,v) };
 const workday = (d) => startOfDay(d);
+const cycleSandbox = { window: {} };
+vm.runInNewContext(fs.readFileSync('task-cycle-utils.js', 'utf8'), cycleSandbox);
+const taskCycles = cycleSandbox.window.KeduTaskCycle.create({
+  fromISO, startOfDay, addDays, dayDiff,
+  daysInSolarMonth: (y,m) => new Date(y,m,0).getDate(),
+  lastWorkdayOnOrBefore: workday
+});
 const utils = sandbox.window.KeduReminderUtils.create({
   getState:()=>state, getToday:()=>startOfDay(current), getCurrentDate:()=>new Date(current),
   getNow:()=>current.getTime(), getActiveEvents:()=>state.events.filter(e=>!e.archived),
   getStorage:()=>storage, startOfDay, toISO, fromISO, addDays, dayDiff,
   fmtCN:toISO, lunarOccurrence:()=>null, solarOccurrence:(ev,y)=>new Date(y,ev.month-1,ev.day),
   lastWorkdayOnOrBefore:workday, workdaysBefore:(d,n)=>addDays(d,-n),
-  quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3), quarterEnd:(y,q)=>new Date(y,q*3,0)
+  quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3), quarterEnd:(y,q)=>new Date(y,q*3,0),
+  nextTaskOccurrences: taskCycles.nextOccurrences
 });
 
 state.events.push({id:'countdown-1',title:'旅行',kind:'countdown',date:'2030-01-10',leadDays:2});
@@ -35,6 +43,11 @@ assert.ok(reminders.every(x=>x.title==='刻度 · 旅行'));
 state.events.push({id:'task-1',title:'交付',kind:'task',taskRule:'custom',date:'2030-01-15',leadWorkdays:2});
 reminders = utils.collectNativeReminders();
 assert.ok(reminders.some(x=>x.body.startsWith('工作事务今天截止：')), 'task must get a distinct due-day reminder');
+
+state.events.push({id:'task-daily',title:'每日巡检',kind:'task',taskRule:'daily',date:'2030-01-02',leadWorkdays:1});
+reminders = utils.collectNativeReminders();
+assert.equal(reminders.filter(x=>x.title==='刻度 · 每日巡检').length,16,
+  'daily recurring task must schedule lead and due reminders for the next eight cycles');
 
 settings.notificationsEnabled = false;
 assert.equal(utils.collectNativeReminders().length,0, 'disabled notifications must produce no alarms');
@@ -50,7 +63,7 @@ const blockedWriteUtils = sandbox.window.KeduReminderUtils.create({
   startOfDay,toISO,fromISO,addDays,dayDiff,fmtCN:toISO,lunarOccurrence:()=>null,
   solarOccurrence:(ev,y)=>new Date(y,ev.month-1,ev.day),lastWorkdayOnOrBefore:workday,
   workdaysBefore:(d,n)=>addDays(d,-n),quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3),
-  quarterEnd:(y,q)=>new Date(y,q*3,0)
+  quarterEnd:(y,q)=>new Date(y,q*3,0), nextTaskOccurrences: taskCycles.nextOccurrences
 });
 const firstCatchup = blockedWriteUtils.collectNativeReminders()[0].at;
 const secondCatchup = blockedWriteUtils.collectNativeReminders()[0].at;
