@@ -11,6 +11,18 @@ public final class NativeRecurringReminderTest {
         }
     }
 
+    private static void assertLongChain(String rule, String anchor, String firstDue,
+            NativeRecurringReminder.WorkdayCalendar calendar, int count) throws Exception {
+        String current = firstDue;
+        for (int i = 0; i < count; i++) {
+            String next = NativeRecurringReminder.nextDue(rule, anchor, current, calendar);
+            if (next.compareTo(current) <= 0) {
+                throw new AssertionError(rule + " chain stopped advancing at " + current + " -> " + next);
+            }
+            current = next;
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         NativeRecurringReminder.WorkdayCalendar ordinary =
@@ -46,6 +58,12 @@ public final class NativeRecurringReminderTest {
                 "2030-01-07", "lead", 2, overrides), "lead workdays include makeup Saturday");
         expect("2030-01-07", NativeRecurringReminder.fireDate(
                 "2030-01-07", "due", 2, overrides), "due phase remains on due date");
+
+        assertLongChain("daily", "2030-01-01", "2030-01-01", ordinary, 2000);
+        assertLongChain("weekly", "2030-01-03", "2030-01-03", ordinary, 300);
+        assertLongChain("monthly", "2030-01-31", "2030-01-31", ordinary, 600);
+        assertLongChain("quarter", "2030-01-01", "2030-03-29", ordinary, 200);
+        assertLongChain("yearly", "2028-02-29", "2028-02-29", ordinary, 70);
 
         System.out.println("Native recurring reminder calculation tests passed.");
     }
