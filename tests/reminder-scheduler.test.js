@@ -7,6 +7,10 @@ const replaceBody = source.slice(replaceStart, replaceEnd);
 assert.match(source, /CALENDAR_KEY/, 'recurrence workday snapshot must be persisted separately');
 assert.match(source, /advanceRecurring\(Context context, String firedKey\)/,
 assert.match(source, /counterpartPending/,
+assert.match(source, /wasFired\(context, otherKey\)/,
+  'a fired counterpart left behind by process death must be consumed during advancement');
+assert.match(source, /removeIndices\.contains\(i\)/,
+  'recovery must remove stale fired counterpart entries before persisting the next plan');
   'a phase must detect whether the other phase for the same occurrence is still pending');
 assert.match(source, /nextLeadDueDate/,
   'the lead chain must be allowed to skip overlapping lead windows independently');
