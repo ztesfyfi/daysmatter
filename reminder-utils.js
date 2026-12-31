@@ -43,6 +43,8 @@
       return (hash >>> 0) & 0x7fffffff || 1;
     }
 
+    // Snapshot only deviations from the ordinary Mon-Fri calendar. This carries
+    // official holidays, makeup workdays, and personal overrides into native code.
     function buildWorkdaySnapshot() {
       const forceWorkdays = [];
       const forceHolidays = [];
@@ -83,15 +85,19 @@
           title: '刻度 · ' + ev.title,
           body: ev.kind === 'task'
             ? (phase === 'due' ? '工作事务今天截止：' : '工作事务截止日：') + fmtCN(due)
-            : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
+            : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天'),
+          ...(recurrence ? { recurrence } : {})
         });
       };
       const add = (ev, due, start, suffix, recurrence) => {
         if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
         let fire = startOfDay(start);
         if (fire < today) fire = today;
-        addOne(ev, due, fire, suffix, 'lead');
-        if (toISO(fire) !== toISO(due)) addOne(ev, due, due, suffix, 'due');
+        const base = recurrence ? { ...recurrence, currentDueDate: toISO(due) } : null;
+        addOne(ev, due, fire, suffix, 'lead', base ? { ...base, phase: 'lead' } : null);
+        if (toISO(fire) !== toISO(due)) {
+          addOne(ev, due, due, suffix, 'due', base ? { ...base, phase: 'due' } : null);
+        }
       };
 
       for (const ev of getActiveEvents()) {
@@ -111,7 +117,13 @@
           const horizon = { daily: 14, weekly: 12, monthly: 12, quarter: 8, yearly: 6 }[ev.taskRule] || 8;
           const upcoming = nextTaskOccurrences(ev, today, horizon);
           upcoming.forEach((due, index) => {
-            add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index, {\n              version: 1, eventId: String(ev.id), rule: ev.taskRule,\n              anchorDate: ev.date || toISO(due), leadWorkdays: Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0))\n            });
+            add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index, {
+              version: 1,
+              eventId: String(ev.id),
+              rule: ev.taskRule,
+              anchorDate: ev.date || toISO(due),
+              leadWorkdays: Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0))
+            });
           });
         }
       }
@@ -122,9 +134,10 @@
         while (usedCodes.has(code)) code = code >= 0x7fffffff ? 1 : code + 1;
         usedCodes.add(code);
         item.requestCode = code;
-        delete item.key;
+        if (!item.recurrence) delete item.key;
       }
-      return list;
+      const hasRecurring = list.some(item => !!item.recurrence);
+      return { version: 2, calendar: hasRecurring ? buildWorkdaySnapshot() : null, items: list };
     }
 
     return Object.freeze({ collectNativeReminders });
