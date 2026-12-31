@@ -40,10 +40,17 @@
         const elapsed = dayDiff(anchor, today);
         let index = Math.max(0, Math.ceil(elapsed / interval));
         let due = addDays(anchor, index * interval);
-        while (result.length < count) {
-          result.push(due);
+        let adjusted = rule === 'daily' ? due : lastWorkdayOnOrBefore(due);
+        while (adjusted < today) {
           index++;
           due = addDays(anchor, index * interval);
+          adjusted = lastWorkdayOnOrBefore(due);
+        }
+        while (result.length < count) {
+          result.push(adjusted);
+          index++;
+          due = addDays(anchor, index * interval);
+          adjusted = rule === 'daily' ? due : lastWorkdayOnOrBefore(due);
         }
         return result;
       }
@@ -51,30 +58,30 @@
       if (rule === 'monthly') {
         const anchorMonth = anchor.getFullYear() * 12 + anchor.getMonth();
         let index = Math.max(0, today.getFullYear() * 12 + today.getMonth() - anchorMonth);
-        let due = makeDate(anchor.getFullYear(), anchor.getMonth() + index, anchor.getDate());
-        if (due < today) {
+        let due = lastWorkdayOnOrBefore(makeDate(anchor.getFullYear(), anchor.getMonth() + index, anchor.getDate()));
+        while (due < today) {
           index++;
-          due = makeDate(anchor.getFullYear(), anchor.getMonth() + index, anchor.getDate());
+          due = lastWorkdayOnOrBefore(makeDate(anchor.getFullYear(), anchor.getMonth() + index, anchor.getDate()));
         }
         while (result.length < count) {
           result.push(due);
           index++;
-          due = makeDate(anchor.getFullYear(), anchor.getMonth() + index, anchor.getDate());
+          due = lastWorkdayOnOrBefore(makeDate(anchor.getFullYear(), anchor.getMonth() + index, anchor.getDate()));
         }
         return result;
       }
 
       if (rule === 'yearly') {
         let index = Math.max(0, today.getFullYear() - anchor.getFullYear());
-        let due = makeDate(anchor.getFullYear() + index, anchor.getMonth(), anchor.getDate());
-        if (due < today) {
+        let due = lastWorkdayOnOrBefore(makeDate(anchor.getFullYear() + index, anchor.getMonth(), anchor.getDate()));
+        while (due < today) {
           index++;
-          due = makeDate(anchor.getFullYear() + index, anchor.getMonth(), anchor.getDate());
+          due = lastWorkdayOnOrBefore(makeDate(anchor.getFullYear() + index, anchor.getMonth(), anchor.getDate()));
         }
         while (result.length < count) {
           result.push(due);
           index++;
-          due = makeDate(anchor.getFullYear() + index, anchor.getMonth(), anchor.getDate());
+          due = lastWorkdayOnOrBefore(makeDate(anchor.getFullYear() + index, anchor.getMonth(), anchor.getDate()));
         }
         return result;
       }
