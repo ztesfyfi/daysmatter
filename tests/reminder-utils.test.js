@@ -41,6 +41,7 @@ assert.equal(utils.collectNativeReminders().length,0, 'disabled notifications mu
 
 
 current = new Date(2030,0,1,10,0,0);
+settings.notificationsEnabled = true;
 state.events = [{id:'catchup',title:'当天事项',kind:'countdown',date:'2030-01-01',leadDays:0}];
 const blockedWriteUtils = sandbox.window.KeduReminderUtils.create({
   getState:()=>state, getToday:()=>startOfDay(current), getCurrentDate:()=>new Date(current),
