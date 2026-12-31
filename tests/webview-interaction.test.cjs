@@ -82,6 +82,11 @@ const { chromium } = require('playwright');
     assert.notDeepEqual(afterDrag, beforeDrag, 'long-press drag should change the visible row order');
     assert.equal(afterDrag[1], beforeDrag[0], 'dropping on the lower half of a row should move the dragged item after it');
 
+    const normalizedAfterDrag = await page.evaluate(() => JSON.parse(localStorage.getItem('kedu-countdown-v1')).events
+      .map(event => event.order).sort((a, b) => a - b));
+    assert.deepEqual(normalizedAfterDrag, normalizedAfterDrag.map((_, index) => index),
+      'saved event order must be unique and contiguous after drag');
+
     // Create a real countdown, then verify it survives a full page reload.
     await page.locator('#btnAddTop').click();
     assert.equal(await page.locator('#editModal').isVisible(), true, 'top add button should open editor');
