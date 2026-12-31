@@ -50,8 +50,8 @@ assert.ok(reminders.some(x=>x.body.startsWith('工作事务今天截止：')), '
 
 state.events.push({id:'task-daily',title:'每日巡检',kind:'task',taskRule:'daily',date:'2030-01-02',leadWorkdays:1});
 reminders = utils.collectNativeReminders();
-assert.equal(reminders.filter(x=>x.title==='刻度 · 每日巡检').length,28,
-  'daily recurring task must schedule lead and due reminders for the next fourteen daily cycles');
+assert.equal(reminders.filter(x=>x.title==='刻度 · 每日巡检').length,2,
+  'daily recurring task must schedule one lead and one due alarm; native delivery replenishes the chain');
 assert.ok(reminders.filter(x=>x.title==='刻度 · 每日巡检').every(x=>
   x.recurrence && x.recurrence.version===1 && x.recurrence.rule==='daily' && x.key),
   'recurring alarms must retain stable semantic keys and recurrence descriptors');
@@ -76,7 +76,7 @@ const blockedWriteUtils = sandbox.window.KeduReminderUtils.create({
   quarterEnd:(y,q)=>new Date(y,q*3,0), nextTaskOccurrences: taskCycles.nextOccurrences
 });
 const firstCatchup = blockedWriteUtils.collectNativeReminders().items[0].at;
-const secondCatchup = blockedWriteUtils.collectNativeReminders()[0].at;
+const secondCatchup = blockedWriteUtils.collectNativeReminders().items[0].at;
 assert.equal(secondCatchup,firstCatchup,'same-day catch-up must remain stable when storage writes fail');
 
 const blockedReadUtils = sandbox.window.KeduReminderUtils.create({
@@ -89,7 +89,7 @@ const blockedReadUtils = sandbox.window.KeduReminderUtils.create({
   quarterEnd:(y,q)=>new Date(y,q*3,0)
 });
 const firstReadFailureCatchup = blockedReadUtils.collectNativeReminders().items[0].at;
-const secondReadFailureCatchup = blockedReadUtils.collectNativeReminders()[0].at;
+const secondReadFailureCatchup = blockedReadUtils.collectNativeReminders().items[0].at;
 assert.equal(secondReadFailureCatchup,firstReadFailureCatchup,'same-day catch-up must remain stable when storage reads fail');
 
 console.log('Reminder planning lead/due, task, catch-up, request-code and disabled-state tests passed.');
