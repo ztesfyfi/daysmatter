@@ -46,8 +46,8 @@ assert.ok(reminders.some(x=>x.body.startsWith('工作事务今天截止：')), '
 
 state.events.push({id:'task-daily',title:'每日巡检',kind:'task',taskRule:'daily',date:'2030-01-02',leadWorkdays:1});
 reminders = utils.collectNativeReminders();
-assert.equal(reminders.filter(x=>x.title==='刻度 · 每日巡检').length,60,
-  'daily recurring task must schedule lead and due reminders for the next thirty daily cycles');
+assert.equal(reminders.filter(x=>x.title==='刻度 · 每日巡检').length,28,
+  'daily recurring task must schedule lead and due reminders for the next fourteen daily cycles');
 
 settings.notificationsEnabled = false;
 assert.equal(utils.collectNativeReminders().length,0, 'disabled notifications must produce no alarms');
