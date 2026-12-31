@@ -5,6 +5,10 @@
   function createWorkdayUtils({ toISO, startOfDay, addDays, pad, getSettings, lunarCN, workdayCN }) {
     const holidayCache = new Map();
 
+    function clearHolidayCache() {
+      holidayCache.clear();
+    }
+
     function autoHolidays(year) {
       if (holidayCache.has(year)) return holidayCache.get(year);
       const set = new Set();
@@ -82,7 +86,7 @@
       return cursor;
     }
 
-    return Object.freeze({ autoHolidays, isWorkday, workdaysBefore, workdaysBetween, lastWorkdayOnOrBefore });
+    return Object.freeze({ clearHolidayCache, autoHolidays, isWorkday, workdaysBefore, workdaysBetween, lastWorkdayOnOrBefore });
   }
 
   window.KeduWorkday = Object.freeze({ create: createWorkdayUtils });
