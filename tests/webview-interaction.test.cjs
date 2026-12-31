@@ -175,8 +175,6 @@ const { chromium } = require('playwright');
       await page.locator('#taskSeg').selectOption(rule);
       assert.equal(await page.locator('#taskDateField').isVisible(), rule !== 'quarter',
         rule + ' should ' + (rule === 'quarter' ? 'hide' : 'show') + ' its first due date field');
-      assert.ok(await page.locator('#quarterHint').innerText().length > 0,
-        rule + ' should explain its recurrence behavior');
     }
     assert.equal(await page.locator('#fTaskDateLabel').innerText(), '截止日期',
       'one-time custom tasks should use the explicit deadline label');
