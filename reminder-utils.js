@@ -51,7 +51,7 @@
       if (typeof isWorkday !== 'function') {
         return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
       }
-      const firstYear = Math.max(1901, getCurrentDate().getFullYear() - 10);
+      const firstYear = Math.max(1901, getCurrentDate().getFullYear() - 15);
       for (let year = firstYear; year <= 2100; year++) {
         const cursor = new Date(year, 0, 1);
         while (cursor.getFullYear() === year) {
@@ -117,7 +117,8 @@
         let dueAdded = false;
         for (const due of upcoming) {
           if (!due || due < today) continue;
-          let fire = startOfDay(workdaysBefore(due, ev.leadWorkdays || 0));
+          const leadWorkdays = Math.min(3660, Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0)));
+          let fire = startOfDay(workdaysBefore(due, leadWorkdays));
           if (fire < today) fire = today;
           if (fire.getFullYear() > today.getFullYear() + 5) continue;
           const base = {
@@ -125,7 +126,7 @@
             eventId: String(ev.id),
             rule: ev.taskRule,
             anchorDate: ev.date || toISO(due),
-            leadWorkdays: Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0)),
+            leadWorkdays,
             currentDueDate: toISO(due)
           };
           const leadKey = [ev.id, ev.taskRule, 'lead', toISO(due), toISO(fire)].join('|');
