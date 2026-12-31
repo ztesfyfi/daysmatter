@@ -1123,106 +1123,28 @@
   /* ---------------- Android 原生提醒 ---------------- */
   const IS_APP = !!(window.AndroidBridge && window.AndroidBridge.saveText);
 
-  // A same-day reminder whose configured clock time has passed gets one stable
-  // catch-up timestamp. Persist it so save()/onResume()/re-render syncs cannot
-  // keep pushing the alarm forward by another minute.
-  const sameDayReminderTimes = new Map();
-  function reminderTimestamp(date, reminderKey) {
-    const hour = Number(state.settings.reminderHour) || 0;
-    const minute = Number(state.settings.reminderMinute) || 0;
-    const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute, 0, 0).getTime();
-    if (toISO(date) !== toISO(TODAY) || at > Date.now()) return at;
-
-    const storageKey = 'kedu-reminder-at-v1:' + [reminderKey, toISO(date), hour, minute].join('|');
-    try {
-      const rawSaved = window.localStorage.getItem(storageKey);
-      const saved = rawSaved == null ? NaN : Number(rawSaved);
-      if (Number.isFinite(saved) && saved > 0) return saved;
-    } catch (e) {
-      // Fall through to the in-memory value when storage is unavailable.
-    }
-    // Also use the in-memory value when reads work but writes are blocked
-    // (for example, quota/security restrictions in the WebView).
-    if (sameDayReminderTimes.has(storageKey)) return sameDayReminderTimes.get(storageKey);
-    const scheduled = Date.now() + 60 * 1000;
-    sameDayReminderTimes.set(storageKey, scheduled);
-    try { window.localStorage.setItem(storageKey, String(scheduled)); } catch (e) { /* Keep this page session idempotent. */ }
-    return scheduled;
-  }
-
-  function reminderRequestCode(value) {
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < value.length; i++) {
-      hash ^= value.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193);
-    }
-    return (hash >>> 0) & 0x7fffffff || 1;
-  }
-
-  function collectNativeReminders() {
-    const list = [];
-    if (!state.settings.notificationsEnabled) return list;
-    const today = startOfDay(new Date());
-    const addOne = (ev, due, fireDate, suffix, phase) => {
-      const fire = startOfDay(fireDate);
-      const key = [ev.id, suffix || '', phase, toISO(due), toISO(fire)].join('|');
-      list.push({
-        key,
-        requestCode: 0,
-        at: reminderTimestamp(fire, key),
-        localDate: toISO(fire),
-        localHour: Number(state.settings.reminderHour) || 0,
-        localMinute: Number(state.settings.reminderMinute) || 0,
-        title: '刻度 · ' + ev.title,
-        body: ev.kind === 'task'
-          ? (phase === 'due' ? '工作事务今天截止：' : '工作事务截止日：') + fmtCN(due)
-          : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
-      });
-    };
-    const add = (ev, due, start, suffix) => {
-      if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
-      let fire = startOfDay(start);
-      if (fire < today) fire = today;
-      addOne(ev, due, fire, suffix, 'lead');
-      if (toISO(fire) !== toISO(due)) addOne(ev, due, due, suffix, 'due');
-    };
-
-    for (const ev of activeEvents()) {
-      if (ev.kind === 'countdown') {
-        const due = fromISO(ev.date);
-        if (due >= today) add(ev, due, addDays(due, -(ev.leadDays || 0)), 'once');
-      } else if (ev.kind === 'anniversary') {
-        for (let year = today.getFullYear(); year <= today.getFullYear() + 5; year++) {
-          const due = ev.calendar === 'lunar' ? lunarOccurrence(ev, year) : solarOccurrence(ev, year);
-          if (!due || due < today) continue;
-          add(ev, due, addDays(due, -(ev.leadDays || 0)), 'y' + year);
-        }
-      } else if (ev.taskRule === 'custom') {
-        const due = lastWorkdayOnOrBefore(fromISO(ev.date));
-        if (due >= today) add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'custom');
-      } else {
-        for (let offset = 0; offset < 8; offset++) {
-          let year = today.getFullYear();
-          let quarter = quarterOf(today) + offset;
-          while (quarter > 4) { quarter -= 4; year++; }
-          const end = quarterEnd(year, quarter);
-          const due = lastWorkdayOnOrBefore(end);
-          if (due < today) continue;
-          add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'q' + year + quarter);
-        }
-      }
-    }
-    const usedCodes = new Set();
-    list.sort((a, b) => a.key.localeCompare(b.key));
-    for (const item of list) {
-      let code = reminderRequestCode(item.key);
-      while (usedCodes.has(code)) code = code >= 0x7fffffff ? 1 : code + 1;
-      usedCodes.add(code);
-      item.requestCode = code;
-      delete item.key;
-    }
-    return list;
-  }
+  /* ---------------- 原生提醒计划 ---------------- */
+  const reminderUtils = KeduReminderUtils.create({
+    getState: () => state,
+    getToday: () => TODAY,
+    getCurrentDate: () => new Date(),
+    getNow: () => Date.now(),
+    getActiveEvents: activeEvents,
+    getStorage: () => window.localStorage,
+    startOfDay,
+    toISO,
+    fromISO,
+    addDays,
+    dayDiff,
+    fmtCN,
+    lunarOccurrence,
+    solarOccurrence,
+    lastWorkdayOnOrBefore,
+    workdaysBefore,
+    quarterOf,
+    quarterEnd
+  });
+  const { collectNativeReminders } = reminderUtils;
 
   function syncNativeReminders() {
     if (!IS_APP || !AndroidBridge.scheduleReminders) return;
