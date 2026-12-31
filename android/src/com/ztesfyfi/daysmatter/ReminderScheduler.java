@@ -254,9 +254,14 @@ public final class ReminderScheduler {
             String phase = recurrence.optString("phase", "lead");
             int leadWorkdays = recurrence.optInt("leadWorkdays", 0);
             String fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendarRules);
-            // Match the JS planner: a lead date already passed is delivered as a
-            // same-day catch-up, and its semantic key must use today's local date.
-            if (fireDate.compareTo(today) < 0) fireDate = today;
+            int skippedLead = 0;
+            // The current occurrence has already delivered its lead phase. Do not
+            // turn overlapping future lead windows into an endless stream of catch-ups.
+            while ("lead".equals(phase) && fireDate.compareTo(today) < 0 && skippedLead++ < 10000) {
+                due = NativeRecurringReminder.nextDue(rule, anchorDate, due, calendarRules);
+                fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendarRules);
+            }
+            if (skippedLead >= 10000) throw new IllegalStateException("周期提前提醒跳过次数超出安全上限");
 
             JSONObject next = new JSONObject(current.toString());
             JSONObject nextRecurrence = new JSONObject(recurrence.toString());
