@@ -218,7 +218,7 @@
     lunarCN: LunarCN,
     workdayCN: typeof WORKDAY_CN !== 'undefined' ? WORKDAY_CN : null
   });
-  const { autoHolidays, isWorkday, workdaysBefore, workdaysBetween, lastWorkdayOnOrBefore } = workdayUtils;
+  const { clearHolidayCache, autoHolidays, isWorkday, workdaysBefore, workdaysBetween, lastWorkdayOnOrBefore } = workdayUtils;
 
   function quarterOf(date) {
     return Math.ceil((date.getMonth() + 1) / 3);
