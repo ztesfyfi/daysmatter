@@ -254,6 +254,9 @@ public final class ReminderScheduler {
             String phase = recurrence.optString("phase", "lead");
             int leadWorkdays = recurrence.optInt("leadWorkdays", 0);
             String fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendarRules);
+            // Match the JS planner: a lead date already passed is delivered as a
+            // same-day catch-up, and its semantic key must use today's local date.
+            if (fireDate.compareTo(today) < 0) fireDate = today;
 
             JSONObject next = new JSONObject(current.toString());
             JSONObject nextRecurrence = new JSONObject(recurrence.toString());
