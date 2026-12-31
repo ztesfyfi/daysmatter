@@ -60,11 +60,13 @@ final class NativeRecurringReminder {
             candidate = (Calendar) current.clone();
             int month = candidate.get(Calendar.MONTH);
             int nextQuarterEndMonth = ((month / 3) + 1) * 3 - 1;
+            candidate.set(Calendar.DAY_OF_MONTH, 1);
             candidate.set(Calendar.MONTH, nextQuarterEndMonth);
             candidate.set(Calendar.DAY_OF_MONTH, candidate.getActualMaximum(Calendar.DAY_OF_MONTH));
             Calendar adjusted = lastWorkdayOnOrBefore(candidate, calendarData);
             while (!adjusted.after(current)) {
                 candidate.add(Calendar.MONTH, 3);
+                candidate.set(Calendar.DAY_OF_MONTH, 1);
                 candidate.set(Calendar.DAY_OF_MONTH, candidate.getActualMaximum(Calendar.DAY_OF_MONTH));
                 adjusted = lastWorkdayOnOrBefore(candidate, calendarData);
             }
