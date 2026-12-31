@@ -1123,7 +1123,8 @@
     lastWorkdayOnOrBefore,
     workdaysBefore,
     quarterOf,
-    quarterEnd
+    quarterEnd,
+    isWorkday
   });
   const { collectNativeReminders } = reminderUtils;
 
