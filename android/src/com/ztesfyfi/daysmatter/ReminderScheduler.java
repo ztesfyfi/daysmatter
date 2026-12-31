@@ -242,27 +242,54 @@ public final class ReminderScheduler {
             NativeRecurringReminder.WorkdayCalendar calendarRules = readWorkdayCalendar(calendar);
             String rule = recurrence.optString("rule", "");
             String anchorDate = recurrence.optString("anchorDate", "");
+            String eventId = recurrence.optString("eventId", "");
+            String currentDueDate = recurrence.optString("currentDueDate", "");
+            String phase = recurrence.optString("phase", "lead");
             int leadWorkdays = recurrence.optInt("leadWorkdays", 0);
             String today = localToday();
-            String due = NativeRecurringReminder.nextDue(rule, anchorDate,
-                    recurrence.optString("currentDueDate", ""), calendarRules);
+
+            // The due chain always advances to the next due date, even if the
+            // corresponding lead window is already past.
+            String nextDueDate = NativeRecurringReminder.nextDue(rule, anchorDate,
+                    currentDueDate, calendarRules);
             int skipped = 0;
-            while (due.compareTo(today) < 0 && skipped++ < 10000) {
-                due = NativeRecurringReminder.nextDue(rule, anchorDate, due, calendarRules);
+            while (nextDueDate.compareTo(today) < 0 && skipped++ < 10000) {
+                nextDueDate = NativeRecurringReminder.nextDue(rule, anchorDate,
+                        nextDueDate, calendarRules);
             }
             if (skipped >= 10000) throw new IllegalStateException("周期提醒跳过次数超出安全上限");
 
-            String leadFireDate = NativeRecurringReminder.fireDate(due, "lead", leadWorkdays, calendarRules);
-            // Avoid a repeated catch-up loop when the lead window for several
-            // consecutive occurrences is already in the past.
-            while (leadWorkdays > 0 && leadFireDate.compareTo(today) < 0 && skipped++ < 10000) {
-                due = NativeRecurringReminder.nextDue(rule, anchorDate, due, calendarRules);
-                while (due.compareTo(today) < 0 && skipped++ < 10000) {
-                    due = NativeRecurringReminder.nextDue(rule, anchorDate, due, calendarRules);
+            // The lead chain may need to skip several overlapping occurrences.
+            String nextLeadDueDate = nextDueDate;
+            String nextLeadFireDate = NativeRecurringReminder.fireDate(
+                    nextLeadDueDate, "lead", leadWorkdays, calendarRules);
+            while (leadWorkdays > 0 && nextLeadFireDate.compareTo(today) < 0 && skipped++ < 10000) {
+                nextLeadDueDate = NativeRecurringReminder.nextDue(rule, anchorDate,
+                        nextLeadDueDate, calendarRules);
+                while (nextLeadDueDate.compareTo(today) < 0 && skipped++ < 10000) {
+                    nextLeadDueDate = NativeRecurringReminder.nextDue(rule, anchorDate,
+                            nextLeadDueDate, calendarRules);
                 }
-                leadFireDate = NativeRecurringReminder.fireDate(due, "lead", leadWorkdays, calendarRules);
+                nextLeadFireDate = NativeRecurringReminder.fireDate(
+                        nextLeadDueDate, "lead", leadWorkdays, calendarRules);
             }
             if (skipped >= 10000) throw new IllegalStateException("周期提前提醒跳过次数超出安全上限");
+
+            String counterpartPhase = "lead".equals(phase) ? "due" : "lead";
+            boolean counterpartPending = false;
+            for (int i = 0; i < saved.length(); i++) {
+                if (i == currentIndex) continue;
+                JSONObject item = saved.optJSONObject(i);
+                if (item == null) continue;
+                JSONObject other = item.optJSONObject("recurrence");
+                if (other != null && eventId.equals(other.optString("eventId", ""))
+                        && rule.equals(other.optString("rule", ""))
+                        && currentDueDate.equals(other.optString("currentDueDate", ""))
+                        && counterpartPhase.equals(other.optString("phase", ""))) {
+                    counterpartPending = true;
+                    break;
+                }
+            }
 
             java.util.HashSet<Integer> usedCodes = new java.util.HashSet<>();
             java.util.HashSet<String> existingKeys = new java.util.HashSet<>();
@@ -281,21 +308,27 @@ public final class ReminderScheduler {
                 if (i != currentIndex) replacement.put(saved.getJSONObject(i));
             }
             java.util.ArrayList<JSONObject> additions = new java.util.ArrayList<>();
-            JSONObject nextLead = createRecurringItem(current, recurrence, due,
-                    "lead", leadFireDate, usedCodes);
-            if (!existingKeys.contains(nextLead.optString("key", ""))) {
-                replacement.put(nextLead);
-                additions.add(nextLead);
-                existingKeys.add(nextLead.optString("key", ""));
-            }
-            if (leadWorkdays > 0 && !leadFireDate.equals(due)) {
-                JSONObject nextDue = createRecurringItem(current, recurrence, due,
-                        "due", due, usedCodes);
-                if (!existingKeys.contains(nextDue.optString("key", ""))) {
-                    replacement.put(nextDue);
-                    additions.add(nextDue);
-                    existingKeys.add(nextDue.optString("key", ""));
+
+            if ("lead".equals(phase)) {
+                addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                        createRecurringItem(current, recurrence, nextLeadDueDate,
+                                "lead", nextLeadFireDate, usedCodes));
+                if (leadWorkdays > 0 && !counterpartPending) {
+                    addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                            createRecurringItem(current, recurrence, nextDueDate,
+                                    "due", nextDueDate, usedCodes));
                 }
+            } else if ("due".equals(phase)) {
+                addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                        createRecurringItem(current, recurrence, nextDueDate,
+                                "due", nextDueDate, usedCodes));
+                if (leadWorkdays > 0 && !counterpartPending) {
+                    addRecurringIfMissing(replacement, additions, existingKeys, usedCodes,
+                            createRecurringItem(current, recurrence, nextLeadDueDate,
+                                    "lead", nextLeadFireDate, usedCodes));
+                }
+            } else {
+                throw new IllegalArgumentException("Unsupported reminder phase: " + phase);
             }
 
             if (!prefs.edit().putString(KEY, replacement.toString()).commit()) {
@@ -309,6 +342,15 @@ public final class ReminderScheduler {
         } catch (Exception failure) {
             Log.e(TAG, "Failed to advance recurring reminder", failure);
         }
+    }
+
+    private static void addRecurringIfMissing(JSONArray plan, java.util.List<JSONObject> additions,
+            java.util.Set<String> existingKeys, java.util.Set<Integer> usedCodes, JSONObject item) {
+        String key = item.optString("key", "");
+        if (key.isEmpty() || existingKeys.contains(key)) return;
+        plan.put(item);
+        additions.add(item);
+        existingKeys.add(key);
     }
 
     private static JSONObject createRecurringItem(JSONObject source, JSONObject recurrence,
