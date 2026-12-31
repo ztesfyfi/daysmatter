@@ -378,6 +378,16 @@ public final class ReminderScheduler {
             plan = new JSONArray(saved == null ? "[]" : saved);
             for (int i = 0; i < plan.length(); i++) {
                 JSONObject item = plan.optJSONObject(i);
+                if (item != null && item.optJSONObject("recurrence") != null
+                        && ReminderReceiver.wasFired(context, item.optString("key", ""))) {
+                    // Keep the persisted plan for a later retry instead of silently
+                    // dropping a chain whose advancement could not be committed.
+                    Log.w(TAG, "Recurring reminder advancement still pending during restore");
+                    return;
+                }
+            }
+            for (int i = 0; i < plan.length(); i++) {
+                JSONObject item = plan.optJSONObject(i);
                 if (item != null && item.has("localDate")
                         && item.has("localHour") && item.has("localMinute")) {
                     item.put("at", rebaseLocalTime(item));
