@@ -225,14 +225,15 @@ public final class ReminderScheduler {
             if (recurrence == null || recurrence.optInt("version", 0) != 1) return;
 
             JSONObject calendar = new JSONObject(prefs.getString(CALENDAR_KEY, "{}"));
+            NativeRecurringReminder.WorkdayCalendar calendarRules = readWorkdayCalendar(calendar);
             String rule = recurrence.optString("rule", "");
             String due = NativeRecurringReminder.nextDue(rule,
                     recurrence.optString("anchorDate", ""),
-                    recurrence.optString("currentDueDate", ""), calendar);
+                    recurrence.optString("currentDueDate", ""), calendarRules);
             if (due.compareTo("2100-12-31") > 0) return;
             String phase = recurrence.optString("phase", "lead");
             int leadWorkdays = recurrence.optInt("leadWorkdays", 0);
-            String fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendar);
+            String fireDate = NativeRecurringReminder.fireDate(due, phase, leadWorkdays, calendarRules);
 
             JSONObject next = new JSONObject(current.toString());
             JSONObject nextRecurrence = new JSONObject(recurrence.toString());
@@ -276,6 +277,20 @@ public final class ReminderScheduler {
         } catch (Exception failure) {
             Log.e(TAG, "Failed to advance recurring reminder", failure);
         }
+    }
+
+    private static NativeRecurringReminder.WorkdayCalendar readWorkdayCalendar(JSONObject data) {
+        java.util.HashSet<String> workdays = new java.util.HashSet<>();
+        java.util.HashSet<String> holidays = new java.util.HashSet<>();
+        JSONArray workdayValues = data.optJSONArray("forceWorkdays");
+        JSONArray holidayValues = data.optJSONArray("forceHolidays");
+        if (workdayValues != null) {
+            for (int i = 0; i < workdayValues.length(); i++) workdays.add(workdayValues.optString(i));
+        }
+        if (holidayValues != null) {
+            for (int i = 0; i < holidayValues.length(); i++) holidays.add(holidayValues.optString(i));
+        }
+        return new NativeRecurringReminder.WorkdayCalendar(workdays, holidays);
     }
 
     private static long localTimestamp(String date, int hour, int minute) throws Exception {
