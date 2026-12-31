@@ -24,6 +24,12 @@ assert.equal(normalize({ events: [], settings: { themeMode: 'invalid' } }).setti
 assert.equal(withKnownAndUnknown.events[0].order, 4);
 assert.throws(() => normalize({ events: [{ id: 'dup', title: 'A', kind: 'countdown', date: '2027-01-01' }, { id: 'dup', title: 'B', kind: 'countdown', date: '2027-01-02' }] }), /重复的事件 ID/);
 assert.throws(() => normalize({ events: [{ id: 'bad', title: '异常类型', kind: 'countdown', date: 'not-a-date' }] }), /倒数日期无效/);
+for (const rule of ['daily', 'weekly', 'monthly', 'yearly']) {
+  const recurring = normalize({ events: [{ id: 'cycle_' + rule, title: rule, kind: 'task', taskRule: rule, date: '2030-01-31' }] });
+  assert.equal(recurring.events[0].taskRule, rule, rule + ' task must survive import normalization');
+}
+assert.equal(normalize({ events: [{ id: 'quarter_1', title: '季度', kind: 'task', taskRule: 'quarter' }] }).events[0].taskRule, 'quarter');
+assert.throws(() => normalize({ events: [{ id: 'bad_cycle', title: '无效周期', kind: 'task', taskRule: 'monthly', date: '2030-02-31' }] }), /首次截止日期无效/);
 assert.throws(() => normalize({ events: [], settings: { notificationsEnabled: 'yes' } }), /提醒开关设置格式不正确/);
 assert.throws(() => normalize({ events: [], settings: [] }), /设置数据格式不正确/);
 assert.throws(() => normalize({ events: [], books: [{ name: '' }] }), /倒数本数据格式不正确/);
