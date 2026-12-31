@@ -65,7 +65,9 @@ public final class ReminderScheduler {
         } catch (org.json.JSONException legacyArray) {
             next = new JSONArray(json);
         }
-        JSONArray previous = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"));
+        android.content.SharedPreferences store = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONArray previous = new JSONArray(store.getString(KEY, "[]"));
+        String previousCalendar = store.getString(CALENDAR_KEY, "{}");
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) throw new IllegalStateException("AlarmManager 不可用");
 
@@ -97,40 +99,47 @@ public final class ReminderScheduler {
         }
 
         JSONArray accepted = new JSONArray();
+        java.util.HashSet<Integer> oldCodes = new java.util.HashSet<>();
+        for (int i = 0; i < previous.length(); i++) {
+            JSONObject old = previous.optJSONObject(i);
+            if (old != null) oldCodes.add(old.optInt("requestCode"));
+        }
         try {
-            // Schedule the replacement first. Existing alarms remain active if a new plan fails.
+            // Schedule replacements first; old alarms remain active until the new plan is ready.
             for (int i = 0; i < next.length(); i++) {
                 JSONObject item = next.getJSONObject(i);
                 if (scheduleItem(context, am, item)) accepted.put(item);
             }
-        } catch (Exception failure) {
-            // PendingIntent identity is stable by requestCode; restore old extras/times too,
-            // because an overlapping requestCode may already have been updated.
-            java.util.HashSet<Integer> oldCodes = new java.util.HashSet<>();
+
+            // Remove obsolete alarms only after all replacements have been scheduled.
+            java.util.HashSet<Integer> acceptedCodes = new java.util.HashSet<>();
+            for (int i = 0; i < accepted.length(); i++) {
+                acceptedCodes.add(accepted.getJSONObject(i).getInt("requestCode"));
+            }
             for (int i = 0; i < previous.length(); i++) {
                 JSONObject old = previous.optJSONObject(i);
-                if (old == null) continue;
-                int code = old.optInt("requestCode");
-                oldCodes.add(code);
-                try { scheduleItem(context, am, old); } catch (Exception ignored) { }
+                if (old != null && !acceptedCodes.contains(old.optInt("requestCode"))) {
+                    cancel(context, am, old.optInt("requestCode"));
+                }
+            }
+
+            android.content.SharedPreferences.Editor saved = store.edit()
+                    .putString(KEY, accepted.toString())
+                    .putString(CALENDAR_KEY, nextCalendar == null ? "{}" : nextCalendar.toString());
+            if (!saved.commit()) throw new IllegalStateException("无法持久化原生提醒计划");
+        } catch (Exception failure) {
+            // Restore old PendingIntent payloads and persisted plan if scheduling or commit failed.
+            for (int i = 0; i < previous.length(); i++) {
+                JSONObject old = previous.optJSONObject(i);
+                if (old != null) {
+                    try { scheduleItem(context, am, old); } catch (Exception ignored) { }
+                }
             }
             for (Integer code : nextCodes) if (!oldCodes.contains(code)) cancel(context, am, code);
+            store.edit().putString(KEY, previous.toString())
+                    .putString(CALENDAR_KEY, previousCalendar == null ? "{}" : previousCalendar).commit();
             throw failure;
         }
-
-        // Only after every replacement has been scheduled do we remove obsolete or expired alarms.
-        java.util.HashSet<Integer> acceptedCodes = new java.util.HashSet<>();
-        for (int i = 0; i < accepted.length(); i++) acceptedCodes.add(accepted.getJSONObject(i).getInt("requestCode"));
-        for (int i = 0; i < previous.length(); i++) {
-            JSONObject old = previous.optJSONObject(i);
-            if (old != null && !acceptedCodes.contains(old.optInt("requestCode"))) {
-                cancel(context, am, old.optInt("requestCode"));
-            }
-        }
-        android.content.SharedPreferences.Editor saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(KEY, accepted.toString())
-                .putString(CALENDAR_KEY, nextCalendar == null ? "{}" : nextCalendar.toString());
-        if (!saved.commit()) throw new IllegalStateException("无法持久化原生提醒计划");
     }
 
     private static boolean scheduleItem(Context context, AlarmManager am, JSONObject item) throws Exception {
