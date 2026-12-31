@@ -7,7 +7,7 @@
       getState, getToday, getCurrentDate, getNow, getActiveEvents, getStorage,
       startOfDay, toISO, fromISO, addDays, dayDiff, fmtCN,
       lunarOccurrence, solarOccurrence, lastWorkdayOnOrBefore,
-      workdaysBefore, quarterOf, quarterEnd, nextTaskOccurrences
+      workdaysBefore, quarterOf, quarterEnd, nextTaskOccurrences, isWorkday, isReminderFired
     } = deps;
     const sameDayReminderTimes = new Map();
 
@@ -43,14 +43,50 @@
       return (hash >>> 0) & 0x7fffffff || 1;
     }
 
+    // Snapshot only deviations from the ordinary Mon-Fri calendar. This carries
+    // official holidays, makeup workdays, and personal overrides into native code.
+    function buildWorkdaySnapshot() {
+      const forceWorkdays = [];
+      const forceHolidays = [];
+      if (typeof isWorkday !== 'function') {
+        return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
+      }
+      const firstYear = Math.max(1901, getCurrentDate().getFullYear() - 15);
+      for (let year = firstYear; year <= 2100; year++) {
+        const cursor = new Date(year, 0, 1);
+        while (cursor.getFullYear() === year) {
+          const key = toISO(cursor);
+          const weekday = cursor.getDay();
+          const defaultWorkday = weekday !== 0 && weekday !== 6;
+          const actualWorkday = !!isWorkday(cursor);
+          if (actualWorkday && !defaultWorkday) forceWorkdays.push(key);
+          else if (!actualWorkday && defaultWorkday) forceHolidays.push(key);
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      }
+      // Personal overrides are explicit and may legitimately extend beyond the
+      // bundled calendar range; carry them even when the baseline falls back to weekends.
+      const settings = getState().settings || {};
+      const extraWorkdays = new Set(settings.extraWorkdays || []);
+      for (const date of extraWorkdays) {
+        if (!forceWorkdays.includes(date)) forceWorkdays.push(date);
+      }
+      for (const date of (settings.extraHolidays || [])) {
+        if (!extraWorkdays.has(date) && !forceHolidays.includes(date)) forceHolidays.push(date);
+      }
+      return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
+    }
+
     function collectNativeReminders() {
       const state = getState();
       const list = [];
-      if (!state.settings.notificationsEnabled) return list;
+      if (!state.settings.notificationsEnabled) return { version: 2, calendar: null, items: list };
       const today = startOfDay(getCurrentDate());
-      const addOne = (ev, due, fireDate, suffix, phase) => {
+      const addOne = (ev, due, fireDate, suffix, phase, recurrence) => {
         const fire = startOfDay(fireDate);
-        const key = [ev.id, suffix || '', phase, toISO(due), toISO(fire)].join('|');
+        const key = recurrence
+          ? [ev.id, recurrence.rule, phase, toISO(due), toISO(fire)].join('|')
+          : [ev.id, suffix || '', phase, toISO(due), toISO(fire)].join('|');
         list.push({
           key,
           requestCode: 0,
@@ -61,15 +97,62 @@
           title: '刻度 · ' + ev.title,
           body: ev.kind === 'task'
             ? (phase === 'due' ? '工作事务今天截止：' : '工作事务截止日：') + fmtCN(due)
-            : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天')
+            : '重要日期：' + fmtCN(due) + (dayDiff(fire, due) > 0 ? ' · 还有 ' + dayDiff(fire, due) + ' 天' : ' · 就是今天'),
+          ...(recurrence ? { recurrence } : {})
         });
       };
-      const add = (ev, due, start, suffix) => {
+      const add = (ev, due, start, suffix, recurrence) => {
         if (!due || !start || due < today || start.getFullYear() > today.getFullYear() + 5) return;
         let fire = startOfDay(start);
         if (fire < today) fire = today;
-        addOne(ev, due, fire, suffix, 'lead');
-        if (toISO(fire) !== toISO(due)) addOne(ev, due, due, suffix, 'due');
+        const base = recurrence ? { ...recurrence, currentDueDate: toISO(due) } : null;
+        addOne(ev, due, fire, suffix, 'lead', base ? { ...base, phase: 'lead' } : null);
+        if (toISO(fire) !== toISO(due)) {
+          addOne(ev, due, due, suffix, 'due', base ? { ...base, phase: 'due' } : null);
+        }
+      };
+
+      const addRecurring = (ev, upcoming) => {
+        let leadAdded = false;
+        let dueAdded = false;
+        let leadFiredEarlier = false;
+        for (const due of upcoming) {
+          if (!due || due < today) continue;
+          const leadWorkdays = Math.min(3660, Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0)));
+          let fire = startOfDay(workdaysBefore(due, leadWorkdays));
+          const leadKey = [ev.id, ev.taskRule, 'lead', toISO(due), toISO(fire < today ? today : fire)].join('|');
+          const leadFired = typeof isReminderFired === 'function' && isReminderFired(leadKey);
+          if (fire < today && leadFiredEarlier) {
+            // Do not turn every overlapping future lead date into an immediate alarm.
+            // Wait for the next occurrence whose lead window has actually arrived.
+          } else if (fire < today) {
+            fire = today;
+          }
+          if (fire.getFullYear() > today.getFullYear() + 5) continue;
+          const base = {
+            version: 1,
+            eventId: String(ev.id),
+            rule: ev.taskRule,
+            anchorDate: ev.date || toISO(due),
+            leadWorkdays,
+            currentDueDate: toISO(due)
+          };
+          if (leadFired) leadFiredEarlier = true;
+          if (!leadAdded && !leadFired && !(leadFiredEarlier && fire < today)) {
+            addOne(ev, due, fire, ev.taskRule, 'lead', { ...base, phase: 'lead' });
+            leadAdded = true;
+          }
+          const hasDuePhase = toISO(fire) !== toISO(due);
+          if (hasDuePhase && !dueAdded) {
+            const dueKey = [ev.id, ev.taskRule, 'due', toISO(due), toISO(due)].join('|');
+            const dueFired = typeof isReminderFired === 'function' && isReminderFired(dueKey);
+            if (!dueFired) {
+              addOne(ev, due, due, ev.taskRule, 'due', { ...base, phase: 'due' });
+              dueAdded = true;
+            }
+          }
+          if (leadAdded && (dueAdded || !hasDuePhase)) break;
+        }
       };
 
       for (const ev of getActiveEvents()) {
@@ -86,11 +169,9 @@
           const due = lastWorkdayOnOrBefore(fromISO(ev.date));
           if (due >= today) add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'custom');
         } else {
-          const horizon = { daily: 14, weekly: 12, monthly: 12, quarter: 8, yearly: 6 }[ev.taskRule] || 8;
-          const upcoming = nextTaskOccurrences(ev, today, horizon);
-          upcoming.forEach((due, index) => {
-            add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index);
-          });
+          // Keep one pending occurrence per phase. If today's phase has already
+          // fired, seed that phase from the next due date without disturbing the other.
+          addRecurring(ev, nextTaskOccurrences(ev, today, 32));
         }
       }
       const usedCodes = new Set();
@@ -100,9 +181,10 @@
         while (usedCodes.has(code)) code = code >= 0x7fffffff ? 1 : code + 1;
         usedCodes.add(code);
         item.requestCode = code;
-        delete item.key;
+        if (!item.recurrence) delete item.key;
       }
-      return list;
+      const hasRecurring = list.some(item => !!item.recurrence);
+      return { version: 2, calendar: hasRecurring ? buildWorkdaySnapshot() : null, items: list };
     }
 
     return Object.freeze({ collectNativeReminders });

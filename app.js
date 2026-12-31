@@ -1123,7 +1123,10 @@
     lastWorkdayOnOrBefore,
     workdaysBefore,
     quarterOf,
-    quarterEnd
+    quarterEnd,
+    isWorkday,
+    isReminderFired: (key) => !!(IS_APP && AndroidBridge.wasReminderFired
+      && AndroidBridge.wasReminderFired(key))
   });
   const { collectNativeReminders } = reminderUtils;
 

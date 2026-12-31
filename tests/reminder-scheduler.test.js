@@ -4,6 +4,11 @@ const source = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/ReminderSche
 const replaceStart = source.indexOf('public static synchronized void replace');
 const replaceEnd = source.indexOf('private static boolean scheduleItem', replaceStart);
 const replaceBody = source.slice(replaceStart, replaceEnd);
+assert.match(source, /CALENDAR_KEY/, 'recurrence workday snapshot must be persisted separately');
+assert.match(source, /advanceRecurring\(Context context, String firedKey\)/,
+  'native scheduler must expose rolling recurrence advancement');
+assert.match(source, /putString\(KEY, replacement\.toString\(\)\)\.commit\(\)/,
+  'next occurrence must be persisted before scheduling');
 assert.ok(replaceBody.indexOf('scheduleItem(context, am, item)') < replaceBody.indexOf('cancel(context, am, old.optInt("requestCode"))'), 'new alarms must be scheduled before obsolete alarms are cancelled');
 assert.match(replaceBody, /nextCodes\.add\(code\).*?throw new IllegalArgumentException/s, 'duplicate request codes must be rejected before scheduling');
 assert.match(replaceBody, /catch \(Exception failure\).*?scheduleItem\(context, am, old\).*?throw failure/s, 'failed replacement must restore the previous plan');
@@ -29,9 +34,14 @@ assert.match(manifest, /android\.intent\.action\.BOOT_COMPLETED/);
 assert.match(manifest, /android\.intent\.action\.MY_PACKAGE_REPLACED/);
 const activity = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/MainActivity.java', 'utf8');
 assert.match(activity, /protected void onResume\(\).*?syncNativeReminders/s, 'returning from exact-alarm settings must resync reminders');
+assert.match(activity, /wasReminderFired\(String key\)/,
+  'WebView planner must query native fired markers before reseeding a phase');
 console.log('Reminder scheduling lifecycle checks passed.');
 
 const reminder = fs.readFileSync('reminder-utils.js', 'utf8');
+assert.match(reminder, /nextTaskOccurrences\(ev, today, 32\)/,
+  'only one seed occurrence per phase should be scheduled; native code replenishes it');
+assert.match(reminder, /buildWorkdaySnapshot/, 'native recurrence must receive the JS workday policy snapshot');
 assert.match(reminder, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
 assert.match(reminder, /storage\.getItem\(storageKey\)/, 'same-day catch-up time must survive WebView restarts');
 assert.match(reminder, /getStorage\(\)\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
@@ -47,7 +57,15 @@ assert.match(source, /at = System\.currentTimeMillis\(\) \+ 60L \* 1000L/, "expi
 assert.match(source, /intent\.putExtra\("firedKey", firedKey\)/, "the stable reminder key must reach the receiver");
 const receiver = fs.readFileSync("android/src/com/ztesfyfi/daysmatter/ReminderReceiver.java", "utf8");
 assert.match(receiver, /static boolean wasFired/);
+assert.match(receiver, /synchronized \(ReminderReceiver\.class\)/,
+  'exact and backup broadcasts must serialize their fired check and notification');
+assert.match(receiver, /ReminderScheduler\.advanceRecurring\(context, firedKey\)/,
+  'successful recurring deliveries must replenish their native chain');
 assert.match(receiver, /markFired\(context, firedKey\)/, "a reminder is marked fired only after notification succeeds");
+assert.match(receiver, /editor\.commit\(\)/,
+  'fired markers must be durable before the receiver advances a chain');
+assert.match(source, /advanceRecurring\(context, key\)/,
+  'restore must recover a fired occurrence if the receiver process died before advancing');
 assert.match(receiver, /nm\.areNotificationsEnabled\(\)/, "blocked notifications must not be marked as delivered");
 assert.match(receiver, /getNotificationChannel\(ReminderScheduler\.CHANNEL_ID\)/, "disabled notification channels must not be marked as delivered");
 assert.match(receiver, /channel\.getImportance\(\) == NotificationManager\.IMPORTANCE_NONE/, "a user-disabled reminder channel must remain retryable");
@@ -58,7 +76,7 @@ assert.match(reminder, /localHour: Number\(state\.settings\.reminderHour\) \|\| 
 assert.match(reminder, /localMinute: Number\(state\.settings\.reminderMinute\) \|\| 0/);
 assert.match(source, /rebaseLocalTime\(JSONObject item\)/, "restoration must rebuild wall-clock timestamps in the current time zone");
 assert.match(source, /Calendar\.getInstance\(\)/);
-assert.match(source, /replaceInternal\(context, plan\.toString\(\), false\)/, "clock changes must not preserve stale UTC catch-up timestamps");
+assert.match(source, /replaceInternal\(context, payload\.toString\(\), false\)/, "clock changes must rebase alarms while preserving recurrence calendar data");
 assert.match(source, /previousTimes\.put\(oldKey, old\.optLong\("at", 0L\)\)/, "the last accepted catch-up alarm time must be persisted by stable reminder key");
 assert.match(source, /previousAt > System\.currentTimeMillis\(\)[\s\S]*?item\.put\("at", previousAt\)/, "frequent syncs must preserve a still-pending catch-up time instead of postponing it");
 

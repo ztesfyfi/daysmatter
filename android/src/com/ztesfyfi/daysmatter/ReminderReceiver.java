@@ -18,13 +18,17 @@ public class ReminderReceiver extends BroadcastReceiver {
         String body = intent.getStringExtra("body");
         int id = intent.getIntExtra("notificationId", (int) System.currentTimeMillis());
         String firedKey = intent.getStringExtra("firedKey");
-        // Exact and backup inexact alarms share one delivery identity. Whichever
-        // notification succeeds first wins; the other alarm must not post a duplicate.
-        if (wasFired(context, firedKey)) return;
-        if (showNotification(context, title, body, id)) {
-            // Mark only after NotificationManager accepts the notification. If permission
-            // is missing or notify fails, a later app sync can retry the catch-up alarm.
-            markFired(context, firedKey);
+        // Serialize exact and backup delivery in this process. Without this lock,
+        // both broadcasts could pass wasFired() before either writes the marker.
+        synchronized (ReminderReceiver.class) {
+            if (wasFired(context, firedKey)) return;
+            if (showNotification(context, title, body, id)) {
+                // Mark only after NotificationManager accepts the notification. If permission
+                // is missing or notify fails, a later app sync can retry the catch-up alarm.
+                markFired(context, firedKey);
+                // Advance only after successful delivery; duplicate broadcasts exit above.
+                ReminderScheduler.advanceRecurring(context, firedKey);
+            }
         }
     }
 
@@ -56,7 +60,7 @@ public class ReminderReceiver extends BroadcastReceiver {
                 editor.remove(entry.getKey());
             }
         }
-        editor.apply();
+        editor.commit();
     }
 
     public static boolean showNotification(Context context, String title, String body, int id) {

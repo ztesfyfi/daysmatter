@@ -90,3 +90,11 @@ jobs:
           find android/src /tmp/kedu-gen -name '*.java' > /tmp/kedu-sources.txt
           javac -encoding UTF-8 --release 8 -Xlint:-options \
             -classpath "$PLATFORM" -d /tmp/kedu-classes @/tmp/kedu-sources.txt
+
+      - name: 原生周期提醒日期计算测试
+        run: |
+          mkdir -p /tmp/kedu-native-tests
+          javac --release 8 -d /tmp/kedu-native-tests \
+            android/src/com/ztesfyfi/daysmatter/NativeRecurringReminder.java \
+            tests/NativeRecurringReminderTest.java
+          java -cp /tmp/kedu-native-tests com.ztesfyfi.daysmatter.NativeRecurringReminderTest
