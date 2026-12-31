@@ -30,7 +30,9 @@ const utils = sandbox.window.KeduReminderUtils.create({
   fmtCN:toISO, lunarOccurrence:()=>null, solarOccurrence:(ev,y)=>new Date(y,ev.month-1,ev.day),
   lastWorkdayOnOrBefore:workday, workdaysBefore:(d,n)=>addDays(d,-n),
   quarterOf:(d)=>Math.ceil((d.getMonth()+1)/3), quarterEnd:(y,q)=>new Date(y,q*3,0),
-  nextTaskOccurrences: taskCycles.nextOccurrences
+  nextTaskOccurrences: taskCycles.nextOccurrences,
+  isWorkday: (date) => toISO(date) === '2030-01-05'
+    || (toISO(date) !== '2030-01-04' && date.getDay() !== 0 && date.getDay() !== 6)
 });
 
 state.events.push({id:'countdown-1',title:'旅行',kind:'countdown',date:'2030-01-10',leadDays:2});
@@ -58,6 +60,10 @@ assert.ok(reminders.filter(x=>x.title==='刻度 · 每日巡检').every(x=>
   'recurring alarms must retain stable semantic keys and recurrence descriptors');
 assert.ok(payload.calendar && payload.calendar.version===1,
   'recurring alarm payload must carry a workday calendar snapshot');
+assert.ok(payload.calendar.forceWorkdays.includes('2030-01-05'),
+  'calendar snapshot must preserve user-added weekend workdays');
+assert.ok(payload.calendar.forceHolidays.includes('2030-01-04'),
+  'calendar snapshot must preserve user-added weekday holidays');
 
 
 settings.notificationsEnabled = false;
