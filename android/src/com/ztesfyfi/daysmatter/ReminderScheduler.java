@@ -346,6 +346,20 @@ public final class ReminderScheduler {
         try {
             String saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]");
             JSONArray plan = new JSONArray(saved == null ? "[]" : saved);
+            // Recover the narrow crash window where the notification marker was
+            // committed but the receiver died before persisting the next occurrence.
+            for (int i = 0; i < plan.length(); i++) {
+                JSONObject item = plan.optJSONObject(i);
+                if (item == null || item.optJSONObject("recurrence") == null) continue;
+                String key = item.optString("key", "");
+                if (!key.isEmpty() && ReminderReceiver.wasFired(context, key)) {
+                    advanceRecurring(context, key);
+                }
+            }
+            // advanceRecurring may have replaced several fired entries; always restore
+            // the latest persisted plan rather than the stale array read above.
+            saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]");
+            plan = new JSONArray(saved == null ? "[]" : saved);
             for (int i = 0; i < plan.length(); i++) {
                 JSONObject item = plan.optJSONObject(i);
                 if (item != null && item.has("localDate")
