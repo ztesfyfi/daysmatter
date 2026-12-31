@@ -54,13 +54,15 @@ public final class ReminderScheduler {
     }
 
     private static synchronized void replaceInternal(Context context, String json, boolean preservePendingCatchup) throws Exception {
-        JSONObject payload = null;
         JSONArray next;
         JSONObject nextCalendar = null;
         try {
-            payload = new JSONObject(json);
+            JSONObject payload = new JSONObject(json);
+            if (payload.optInt("version", -1) != 2) {
+                throw new IllegalArgumentException("不支持的原生提醒计划版本");
+            }
             next = payload.optJSONArray("items");
-            if (next == null) next = new JSONArray();
+            if (next == null) throw new IllegalArgumentException("原生提醒计划缺少 items");
             nextCalendar = payload.optJSONObject("calendar");
         } catch (org.json.JSONException legacyArray) {
             next = new JSONArray(json);
@@ -86,6 +88,9 @@ public final class ReminderScheduler {
             int code = item.getInt("requestCode");
             if (!nextCodes.add(code)) throw new IllegalArgumentException("提醒 requestCode 重复：" + code);
             item.getLong("at");
+            if (item.optJSONObject("recurrence") != null && nextCalendar == null) {
+                throw new IllegalArgumentException("周期提醒缺少工作日规则快照");
+            }
             // Keep a previously persisted catch-up time while it is still pending.
             // This prevents frequent app/widget syncs from postponing delivery forever.
             String itemKey = item.optString("key", "");
