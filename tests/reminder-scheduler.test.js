@@ -5,9 +5,9 @@ const replaceStart = source.indexOf('public static synchronized void replace');
 const replaceEnd = source.indexOf('private static boolean scheduleItem', replaceStart);
 const replaceBody = source.slice(replaceStart, replaceEnd);
 assert.match(source, /CALENDAR_KEY/, 'recurrence workday snapshot must be persisted separately');
-assert.match(source, /advanceRecurring\\(Context context, String firedKey\\)/,
+assert.match(source, /advanceRecurring\(Context context, String firedKey\)/,
   'native scheduler must expose rolling recurrence advancement');
-assert.match(source, /putString\\(KEY, replacement\\.toString\\(\\)\\)\\.commit\\(\\)/,
+assert.match(source, /putString\(KEY, replacement\.toString\(\)\)\.commit\(\)/,
   'next occurrence must be persisted before scheduling');
 assert.ok(replaceBody.indexOf('scheduleItem(context, am, item)') < replaceBody.indexOf('cancel(context, am, old.optInt("requestCode"))'), 'new alarms must be scheduled before obsolete alarms are cancelled');
 assert.match(replaceBody, /nextCodes\.add\(code\).*?throw new IllegalArgumentException/s, 'duplicate request codes must be rejected before scheduling');
@@ -37,7 +37,7 @@ assert.match(activity, /protected void onResume\(\).*?syncNativeReminders/s, 're
 console.log('Reminder scheduling lifecycle checks passed.');
 
 const reminder = fs.readFileSync('reminder-utils.js', 'utf8');
-assert.match(reminder, /nextTaskOccurrences\\(ev, today, 1\\)/,
+assert.match(reminder, /nextTaskOccurrences\(ev, today, 1\)/,
   'only one seed occurrence per phase should be scheduled; native code replenishes it');
 assert.match(reminder, /buildWorkdaySnapshot/, 'native recurrence must receive the JS workday policy snapshot');
 assert.match(reminder, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
