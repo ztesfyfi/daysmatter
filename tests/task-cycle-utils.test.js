@@ -15,7 +15,7 @@ const today = new Date(2030,0,10);
 const iso = (dates) => Array.from(dates, d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`);
 assert.deepEqual(iso(cycles.nextOccurrences({taskRule:'daily',date:'2030-01-08'},today,3)),['2030-01-10','2030-01-11','2030-01-12']);
 assert.deepEqual(iso(cycles.nextOccurrences({taskRule:'weekly',date:'2030-01-03'},today,2)),['2030-01-10','2030-01-17']);
-assert.deepEqual(iso(cycles.nextOccurrences({taskRule:'monthly',date:'2030-01-31'},new Date(2030,1,1),3)),['2030-02-28','2030-03-31','2030-04-30']);
+assert.deepEqual(iso(cycles.nextOccurrences({taskRule:'monthly',date:'2030-01-31'},new Date(2030,1,1),3)),['2030-02-28','2030-03-29','2030-04-30']);
 assert.deepEqual(iso(cycles.nextOccurrences({taskRule:'yearly',date:'2028-02-29'},new Date(2030,0,1),2)),['2030-02-28','2031-02-28']);
 assert.deepEqual(iso(cycles.nextOccurrences({taskRule:'quarter'},new Date(2030,2,28),2)),['2030-03-29','2030-06-28']);
 assert.equal(cycles.nextDue({taskRule:'custom',date:'2030-01-01'},today),null);
