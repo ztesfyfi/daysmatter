@@ -66,7 +66,7 @@ assert.match(reminder, /localHour: Number\(state\.settings\.reminderHour\) \|\| 
 assert.match(reminder, /localMinute: Number\(state\.settings\.reminderMinute\) \|\| 0/);
 assert.match(source, /rebaseLocalTime\(JSONObject item\)/, "restoration must rebuild wall-clock timestamps in the current time zone");
 assert.match(source, /Calendar\.getInstance\(\)/);
-assert.match(source, /replaceInternal\(context, plan\.toString\(\), false\)/, "clock changes must not preserve stale UTC catch-up timestamps");
+assert.match(source, /replaceInternal\(context, payload\.toString\(\), false\)/, "clock changes must rebase alarms while preserving recurrence calendar data");
 assert.match(source, /previousTimes\.put\(oldKey, old\.optLong\("at", 0L\)\)/, "the last accepted catch-up alarm time must be persisted by stable reminder key");
 assert.match(source, /previousAt > System\.currentTimeMillis\(\)[\s\S]*?item\.put\("at", previousAt\)/, "frequent syncs must preserve a still-pending catch-up time instead of postponing it");
 
