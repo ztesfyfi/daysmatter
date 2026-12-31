@@ -271,6 +271,7 @@ public final class ReminderScheduler {
             }
             AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             if (am == null) throw new IllegalStateException("AlarmManager 不可用");
+            cancel(context, am, current.optInt("requestCode"));
             scheduleItem(context, am, next);
         } catch (Exception failure) {
             Log.e(TAG, "Failed to advance recurring reminder", failure);
@@ -324,8 +325,12 @@ public final class ReminderScheduler {
                 }
             }
             // A clock/time-zone change intentionally recalculates wall-clock times;
-            // do not preserve an obsolete UTC catch-up timestamp from the old zone.
-            replaceInternal(context, plan.toString(), false);
+            // preserve the persisted recurrence calendar while rebasing local times.
+            JSONObject payload = new JSONObject();
+            payload.put("items", plan);
+            payload.put("calendar", new JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(CALENDAR_KEY, "{}")));
+            replaceInternal(context, payload.toString(), false);
         } catch (Exception failure) {
             // Keep the saved plan intact so a later app resume or permission grant can retry.
             Log.e(TAG, "Failed to restore saved reminder alarms", failure);
