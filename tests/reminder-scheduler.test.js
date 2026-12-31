@@ -34,7 +34,7 @@ console.log('Reminder scheduling lifecycle checks passed.');
 const reminder = fs.readFileSync('reminder-utils.js', 'utf8');
 assert.match(reminder, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
 assert.match(reminder, /storage\.getItem\(storageKey\)/, 'same-day catch-up time must survive WebView restarts');
-assert.match(reminder, /storage\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
+assert.match(reminder, /getStorage\(\)\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
 assert.match(reminder, /reminderTimestamp\(fire, key\)/, 'each reminder identity must use its own stable catch-up timestamp');
 const fallbackStart = reminder.indexOf('function reminderTimestamp(date, reminderKey)');
 const fallbackEnd = reminder.indexOf('function reminderRequestCode', fallbackStart);
