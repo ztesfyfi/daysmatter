@@ -7,7 +7,7 @@
       getState, getToday, getCurrentDate, getNow, getActiveEvents, getStorage,
       startOfDay, toISO, fromISO, addDays, dayDiff, fmtCN,
       lunarOccurrence, solarOccurrence, lastWorkdayOnOrBefore,
-      workdaysBefore, quarterOf, quarterEnd, nextTaskOccurrences, isWorkday
+      workdaysBefore, quarterOf, quarterEnd, nextTaskOccurrences, isWorkday, isReminderFired
     } = deps;
     const sameDayReminderTimes = new Map();
 
@@ -102,6 +102,41 @@
         }
       };
 
+      const addRecurring = (ev, upcoming) => {
+        let leadAdded = false;
+        let dueAdded = false;
+        for (const due of upcoming) {
+          if (!due || due < today) continue;
+          let fire = startOfDay(workdaysBefore(due, ev.leadWorkdays || 0));
+          if (fire < today) fire = today;
+          if (fire.getFullYear() > today.getFullYear() + 5) continue;
+          const base = {
+            version: 1,
+            eventId: String(ev.id),
+            rule: ev.taskRule,
+            anchorDate: ev.date || toISO(due),
+            leadWorkdays: Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0)),
+            currentDueDate: toISO(due)
+          };
+          const leadKey = [ev.id, ev.taskRule, 'lead', toISO(due), toISO(fire)].join('|');
+          const leadFired = typeof isReminderFired === 'function' && isReminderFired(leadKey);
+          if (!leadAdded && !leadFired) {
+            addOne(ev, due, fire, ev.taskRule, 'lead', { ...base, phase: 'lead' });
+            leadAdded = true;
+          }
+          const hasDuePhase = toISO(fire) !== toISO(due);
+          if (hasDuePhase && !dueAdded) {
+            const dueKey = [ev.id, ev.taskRule, 'due', toISO(due), toISO(due)].join('|');
+            const dueFired = typeof isReminderFired === 'function' && isReminderFired(dueKey);
+            if (!dueFired) {
+              addOne(ev, due, due, ev.taskRule, 'due', { ...base, phase: 'due' });
+              dueAdded = true;
+            }
+          }
+          if (leadAdded && (dueAdded || !hasDuePhase)) break;
+        }
+      };
+
       for (const ev of getActiveEvents()) {
         if (ev.kind === 'countdown') {
           const due = fromISO(ev.date);
@@ -116,18 +151,9 @@
           const due = lastWorkdayOnOrBefore(fromISO(ev.date));
           if (due >= today) add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), 'custom');
         } else {
-          // Native recurring chains replenish themselves after each successful delivery;
-          // schedule only the first due occurrence to avoid duplicate future chains.
-          const upcoming = nextTaskOccurrences(ev, today, 1);
-          upcoming.forEach((due, index) => {
-            add(ev, due, workdaysBefore(due, ev.leadWorkdays || 0), ev.taskRule + '-' + index, {
-              version: 1,
-              eventId: String(ev.id),
-              rule: ev.taskRule,
-              anchorDate: ev.date || toISO(due),
-              leadWorkdays: Math.max(0, Math.floor(Number(ev.leadWorkdays) || 0))
-            });
-          });
+          // Keep one pending occurrence per phase. If today's phase has already
+          // fired, seed that phase from the next due date without disturbing the other.
+          addRecurring(ev, nextTaskOccurrences(ev, today, 32));
         }
       }
       const usedCodes = new Set();
