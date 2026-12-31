@@ -44,7 +44,7 @@ state.events.push({id:'task-1',title:'交付',kind:'task',taskRule:'custom',date
 reminders = utils.collectNativeReminders();
 assert.ok(reminders.some(x=>x.body.startsWith('工作事务今天截止：')), 'task must get a distinct due-day reminder');
 
-state.events.push({id:'task-daily',title:'每日巡检',kind:'task',taskRule:'daily',date:'2030-01-01',leadWorkdays:1});
+state.events.push({id:'task-daily',title:'每日巡检',kind:'task',taskRule:'daily',date:'2030-01-02',leadWorkdays:1});
 reminders = utils.collectNativeReminders();
 assert.equal(reminders.filter(x=>x.title==='刻度 · 每日巡检').length,16,
   'daily recurring task must schedule lead and due reminders for the next eight cycles');
