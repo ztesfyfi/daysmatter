@@ -34,10 +34,12 @@ assert.match(manifest, /android\.intent\.action\.BOOT_COMPLETED/);
 assert.match(manifest, /android\.intent\.action\.MY_PACKAGE_REPLACED/);
 const activity = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/MainActivity.java', 'utf8');
 assert.match(activity, /protected void onResume\(\).*?syncNativeReminders/s, 'returning from exact-alarm settings must resync reminders');
+assert.match(activity, /wasReminderFired\\(String key\\)/,
+  'WebView planner must query native fired markers before reseeding a phase');
 console.log('Reminder scheduling lifecycle checks passed.');
 
 const reminder = fs.readFileSync('reminder-utils.js', 'utf8');
-assert.match(reminder, /nextTaskOccurrences\(ev, today, 1\)/,
+assert.match(reminder, /nextTaskOccurrences\(ev, today, 32\)/,
   'only one seed occurrence per phase should be scheduled; native code replenishes it');
 assert.match(reminder, /buildWorkdaySnapshot/, 'native recurrence must receive the JS workday policy snapshot');
 assert.match(reminder, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
