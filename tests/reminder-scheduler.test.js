@@ -32,6 +32,7 @@ assert.match(activity, /protected void onResume\(\).*?syncNativeReminders/s, 're
 console.log('Reminder scheduling lifecycle checks passed.');
 
 const app = fs.readFileSync('app.js', 'utf8');
+const reminderPlanner = fs.readFileSync('reminder-planner.js', 'utf8');
 assert.match(app, /sameDayReminderTimes = new Map\(\)/, 'same-day catch-up time must be cached in memory');
 assert.match(app, /localStorage\.getItem\(storageKey\)/, 'same-day catch-up time must survive WebView restarts');
 assert.match(app, /localStorage\.setItem\(storageKey, String\(scheduled\)\)/, 'same-day catch-up time must be persisted');
@@ -81,9 +82,9 @@ assert.match(receiver, /getNotificationChannel\(ReminderScheduler\.CHANNEL_ID\)/
 assert.match(receiver, /channel\.getImportance\(\) == NotificationManager\.IMPORTANCE_NONE/, "a user-disabled reminder channel must remain retryable");
 assert.match(receiver, /POST_NOTIFICATIONS/, "Android 13 notification permission must be checked before marking delivery");
 
-assert.match(app, /localDate: toISO\(fire\)/, "native reminder payloads must retain the intended local calendar date");
-assert.match(app, /localHour: Number\(state\.settings\.reminderHour\) \|\| 0/);
-assert.match(app, /localMinute: Number\(state\.settings\.reminderMinute\) \|\| 0/);
+assert.match(reminderPlanner, /localDate: toISO\(fire\)/, "native reminder payloads must retain the intended local calendar date");
+assert.match(reminderPlanner, /localHour: Number\(settings\.reminderHour\) \|\| 0/);
+assert.match(reminderPlanner, /localMinute: Number\(settings\.reminderMinute\) \|\| 0/);
 assert.match(source, /rebaseLocalTime\(JSONObject item\)/, "restoration must rebuild wall-clock timestamps in the current time zone");
 assert.match(source, /Calendar\.getInstance\(\)/);
 assert.match(source, /replaceInternal\(context, plan\.toString\(\), false\)/, "clock changes must not preserve stale UTC catch-up timestamps");
