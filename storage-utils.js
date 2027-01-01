@@ -45,5 +45,14 @@
     try { return restore(getStorage(), primaryKey, backupKey, normalize); }
     catch (error) { return { value: null, source: 'empty', primaryError: error, backupError: null }; }
   }
-  window.KeduStorage = Object.freeze({ persist, restore, restoreFrom });
+  function readBackup(storage, backupKey, normalize) {
+    try {
+      const raw = storage.getItem(backupKey);
+      if (raw === null) return { value: null, error: null };
+      return { value: normalize(JSON.parse(raw)), error: null };
+    } catch (error) {
+      return { value: null, error };
+    }
+  }
+  window.KeduStorage = Object.freeze({ persist, restore, restoreFrom, readBackup });
 })();

@@ -10,6 +10,7 @@
       workdaysBefore, quarterOf, quarterEnd, nextTaskOccurrences, isWorkday, isReminderFired
     } = deps;
     const sameDayReminderTimes = new Map();
+    let workdaySnapshotCache = { key: '', value: null };
 
     function reminderTimestamp(date, reminderKey) {
       const settings = getState().settings;
@@ -46,12 +47,23 @@
     // Snapshot only deviations from the ordinary Mon-Fri calendar. This carries
     // official holidays, makeup workdays, and personal overrides into native code.
     function buildWorkdaySnapshot() {
+      const settings = getState().settings || {};
+      const extraWorkdays = settings.extraWorkdays || [];
+      const extraHolidays = settings.extraHolidays || [];
+      const firstYear = Math.max(1901, getCurrentDate().getFullYear() - 15);
+      // Scanning ~190 years of calendar rules on every save/resume is expensive;
+      // reuse the snapshot until the year or workday overrides change.
+      const cacheKey = [firstYear, settings.workdayMode,
+        extraWorkdays.join(','), extraHolidays.join(',')].join('|');
+      if (workdaySnapshotCache.key === cacheKey) return workdaySnapshotCache.value;
+
       const forceWorkdays = [];
       const forceHolidays = [];
       if (typeof isWorkday !== 'function') {
-        return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
+        const empty = { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
+        workdaySnapshotCache = { key: cacheKey, value: empty };
+        return empty;
       }
-      const firstYear = Math.max(1901, getCurrentDate().getFullYear() - 15);
       for (let year = firstYear; year <= 2100; year++) {
         const cursor = new Date(year, 0, 1);
         while (cursor.getFullYear() === year) {
@@ -66,15 +78,16 @@
       }
       // Personal overrides are explicit and may legitimately extend beyond the
       // bundled calendar range; carry them even when the baseline falls back to weekends.
-      const settings = getState().settings || {};
-      const extraWorkdays = new Set(settings.extraWorkdays || []);
-      for (const date of extraWorkdays) {
+      const extraWorkdaySet = new Set(extraWorkdays);
+      for (const date of extraWorkdaySet) {
         if (!forceWorkdays.includes(date)) forceWorkdays.push(date);
       }
-      for (const date of (settings.extraHolidays || [])) {
-        if (!extraWorkdays.has(date) && !forceHolidays.includes(date)) forceHolidays.push(date);
+      for (const date of extraHolidays) {
+        if (!extraWorkdaySet.has(date) && !forceHolidays.includes(date)) forceHolidays.push(date);
       }
-      return { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
+      const snapshot = { version: 1, through: '2100-12-31', forceWorkdays, forceHolidays };
+      workdaySnapshotCache = { key: cacheKey, value: snapshot };
+      return snapshot;
     }
 
     function collectNativeReminders() {

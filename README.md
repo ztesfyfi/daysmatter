@@ -29,7 +29,7 @@
 [**⬇️ 下载最新 APK**](https://github.com/ztesfyfi/daysmatter/releases/latest) · [查看所有 Releases](https://github.com/ztesfyfi/daysmatter/releases)
 
 - 正式 APK 会随 `v*` 版本标签构建，并自动附加到 GitHub Releases；仅运行手动构建时，APK 只作为 Actions Artifact，不会出现在 Releases 页面
-- 当前源码版本：**1.0.3**；新图标与新签名证书从此版本开始使用
+- 当前源码版本：**1.0.3**（唯一来源为 `android/AndroidManifest.xml` 的 `android:versionName`，构建脚本与发版工作流会据此推导 APK 文件名并校验标签一致）；新图标与新签名证书从此版本开始使用
 - 支持 Android 7.0（API 24）及以上；包名 `com.ztesfyfi.daysmatter`
 - 由于 1.0.3 使用新的签名证书，旧版安装用户需要先在旧 App 内导出 JSON 备份，再卸载旧版、安装新版本并导入备份；后续版本可直接覆盖升级
 - 首次安装需在系统里允许「安装未知来源应用」
@@ -57,7 +57,7 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 
 > 注意：`build-tools;34.0.0` 自带的 d8（R8 8.2.2）在处理本工程的匿名内部类时会内部 NPE，脚本默认用 `35.0.0`，也可用 `BT_VER=...` 覆盖。
 
-APK 工作流支持手动触发用于构建验证；推送 `v*` 标签时会自动构建、校验签名与 zipalign，并将 APK 和 SHA256SUMS.txt 发布到对应 GitHub Release。源码验证 CI 不生成 APK。
+APK 工作流支持手动触发用于构建验证；推送 `v*` 标签时会先运行源码与测试校验（并核对标签版本与 `versionName`），再自动构建、校验签名与 zipalign，并将 APK 和 SHA256SUMS.txt 发布到对应 GitHub Release。源码验证 CI 不生成 APK。
 
 ### 签名安全与旧版迁移
 
@@ -79,6 +79,7 @@ APK 工作流支持手动触发用于构建验证；推送 `v*` 标签时会自�
 
 ```
 ├── index.html            Android APP 内置界面入口（不提供独立网页版）
+├── boot-error.js         启动/运行时错误提示（外置以满足 CSP）
 ├── styles.css
 ├── app.js                APP 业务逻辑：事件模型、提醒、季度末、计算器
 ├── data-transfer.js      本地备份校验与离线同步码编解码
@@ -109,7 +110,7 @@ APK 工作流支持手动触发用于构建验证；推送 `v*` 标签时会自�
 ## 已知限制
 
 - 农历数据覆盖 1901—2100；使用 ChineseZodiac.com 发布的月初一与月长数据，香港天文台 1901—2100 公历农历对照表作为独立校验来源，CI 固化 2027 年春节和 2033 年闰十一月等官方表格抽查点。
-- 数据只存在本机；换设备可使用 JSON 备份，或生成离线同步码手动复制迁移。合并导入保留本机设置，覆盖导入会替换本机数据；导入前会自动备份旧数据。同步码不经过服务器，也不提供云同步或 WebDAV
+- 数据只存在本机；应用已禁用 Android 系统备份与设备迁移（`allowBackup="false"` + `dataExtractionRules`），WebView 响应启用严格 CSP，禁止外部脚本与网络连接。换设备可使用 JSON 备份，或生成离线同步码手动复制迁移。合并导入保留本机设置，覆盖导入会替换本机数据；每次写入都会自动保留上一份本机快照，可在「设置 → 数据 → 恢复上次自动备份」撤回覆盖导入或清空操作。同步码不经过服务器，也不提供云同步或 WebDAV
 
 ## 参考与许可
 
