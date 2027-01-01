@@ -964,6 +964,60 @@ section[hidden] { display: none !important; }
   .row-block.future .num.num-long, .row-block.past .num.num-long, .row-block.task .num.num-long { font-size: 15px; }
 }
 
+/* ---------------- 设置页 ---------------- */
+.settings-group-title {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 16px 6px 6px;
+  letter-spacing: .02em;
+}
+.settings-group {
+  margin: 0 2px;
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.settings-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid #F0F1F3;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.settings-item:last-child { border-bottom: 0; }
+.settings-item:hover { background: #FAFBFC; }
+.settings-item:active { background: #F2F4F7; }
+.settings-item .si-ic {
+  width: 30px; height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.settings-item .si-ic svg { width: 16px; height: 16px; }
+.settings-item .si-name { font-size: 15px; font-weight: 500; }
+.settings-item .si-value {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 46%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settings-item .si-arrow { color: var(--faint); flex: none; font-size: 18px; line-height: 1; }
+.settings-note { margin: 14px 6px 0; }
+:root[data-theme="dark"] .settings-item { border-bottom-color: #343D49; }
+:root[data-theme="dark"] .settings-item:hover { background: #29323F; }
+:root[data-theme="dark"] .settings-item:active { background: #303A48; }
+
 /* In-app startup/runtime error panel (kept in CSS so WebView CSP needs no inline style). */
 #keduRuntimeError {
   display: none; position: fixed; z-index: 99999; left: 8px; right: 8px;
