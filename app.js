@@ -233,7 +233,7 @@
   const eventRenderer = KeduEventRenderer.create({ escapeHtml: esc, formatDate: fmtCN });
   const { rowHTML, bookRow } = eventRenderer;
 
-  const VIEW_TITLE = { list: '倒数日', timeline: '时间轴', books: '倒数本', reminders: '提醒', archive: '归档与隐藏' };
+  const VIEW_TITLE = { list: '倒数日', timeline: '时间轴', books: '倒数本', reminders: '提醒', settings: '设置', archive: '归档与隐藏' };
 
   const BOOK_PALETTE = [
     { color: 'linear-gradient(160deg,#F2A0BC,#C25E86)', tint: '#FBEDF2' },
@@ -272,6 +272,7 @@
     renderBooksView();
     renderRemindersView();
     renderArchiveView();
+    renderSettingsView();
     updateBackupUI();
     syncHomeWidget();
   }
@@ -344,6 +345,8 @@
     $('#appbarTitle').textContent = VIEW_TITLE[ui.view] || '倒数日';
     $('#btnArchiveTop').hidden = ui.view !== 'list';
     $$('.tab-item[data-view]').forEach((t) => t.classList.toggle('active', t.dataset.view === ui.view));
+    const settingsTab = $('#btnTabSettings');
+    if (settingsTab) settingsTab.classList.toggle('active', ui.view === 'settings');
     $$('.screen > section').forEach((s) => {
       s.hidden = s.id !== 'view' + ui.view.charAt(0).toUpperCase() + ui.view.slice(1);
     });
@@ -690,12 +693,17 @@
   let form = { kind: 'anniversary', calendar: 'solar', taskRule: 'quarter' };
 
   const editModal = $('#editModal');
-  const settingsModal = $('#settingsModal');
+  const themeModal = $('#themeModal');
+  const notifyModal = $('#notifyModal');
+  const quarterModal = $('#quarterModal');
+  const workdayModal = $('#workdayModal');
+  const dataModal = $('#dataModal');
 
   function openModal(el) { el.hidden = false; document.body.style.overflow = 'hidden'; }
   function closeModal(el) {
     el.hidden = true;
-    if (editModal.hidden && settingsModal.hidden) document.body.style.overflow = '';
+    // Only unlock page scrolling once every dialog (including stacked ones) is closed.
+    if ($$('.modal-mask').every((mask) => mask.hidden)) document.body.style.overflow = '';
   }
 
   function fillSelect(el, items) {
@@ -942,18 +950,74 @@
     else if (systemTheme.addListener) systemTheme.addListener(onSystemThemeChange);
   }
 
-  function openSettings() {
+  const THEME_LABELS = { system: '跟随系统', light: '浅色模式', dark: '深色模式' };
+  const WORKDAY_LABELS = { weekends: '仅周末双休', china: '中国官方节假日', custom: '自定义日期' };
+
+  function reminderTimeText(s) {
+    return `${pad(s.reminderHour == null ? 9 : s.reminderHour)}:${pad(s.reminderMinute == null ? 0 : s.reminderMinute)}`;
+  }
+
+  function notifySummary() {
+    const enabled = state.settings.notificationsEnabled !== false;
+    if (!enabled) return '已关闭';
+    if (IS_APP) {
+      const granted = AndroidBridge.hasNotificationPermission ? AndroidBridge.hasNotificationPermission() : true;
+      return granted ? '已开启' : '未授权';
+    }
+    if (!notifySupported()) return '不可用';
+    return Notification.permission === 'granted' ? '已开启' : '未开启';
+  }
+
+  // Settings is a page: each row shows a live summary and opens its own dialog.
+  function renderSettingsView() {
     const s = state.settings;
-    $('#setThemeMode').value = ['system', 'light', 'dark'].includes(s.themeMode) ? s.themeMode : 'system';
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setText('siTheme', THEME_LABELS[s.themeMode] || THEME_LABELS.system);
+    const notifyLabel = notifySummary();
+    const notifyText = s.notificationsEnabled !== false
+      ? `${notifyLabel} · ${reminderTimeText(s)}` : notifyLabel;
+    setText('siNotify', notifyText);
+    const lead = Number(s.quarterLeadWorkdays) || 0;
+    setText('siQuarter', lead > 0 ? `提前 ${lead} 个工作日` : '截止日当天');
+    const workdayMode = s.workdayMode || (s.useAutoHolidays ? 'china' : 'weekends');
+    setText('siWorkday', WORKDAY_LABELS[workdayMode] || WORKDAY_LABELS.china);
+    setText('siData', `${state.events.length} 条记录`);
+  }
+
+  function openThemeModal() {
+    const s = state.settings;
+    $('#setThemeMode').value = THEME_LABELS[s.themeMode] ? s.themeMode : 'system';
+    openModal(themeModal);
+  }
+
+  function openNotifyModal() {
+    const s = state.settings;
     $('#setNotifyEnabled').checked = s.notificationsEnabled !== false;
-    $('#setReminderTime').value = `${pad(s.reminderHour == null ? 9 : s.reminderHour)}:${pad(s.reminderMinute == null ? 0 : s.reminderMinute)}`;
-    $('#setQuarterLead').value = String(s.quarterLeadWorkdays);
-    $('#setWorkdayMode').value = s.workdayMode || (s.useAutoHolidays ? 'china' : 'weekends');
-    $('#setHolidays').value = s.extraHolidays.join('\n');
-    $('#setWorkdays').value = s.extraWorkdays.join('\n');
-    $('#dataRangeNote').textContent = `农历数据 ${LUNAR_MIN}—${LUNAR_MAX} 年（内置），数据由 ChineseZodiac.com 月份初一资料构建，并以香港天文台对照表校验。数据保存在本机。`;
+    $('#setReminderTime').value = reminderTimeText(s);
     updateNotifyUI();
-    openModal(settingsModal);
+    openModal(notifyModal);
+  }
+
+  function openQuarterModal() {
+    $('#setQuarterLead').value = String(Number(state.settings.quarterLeadWorkdays) || 0);
+    openModal(quarterModal);
+  }
+
+  function openWorkdayModal() {
+    const s = state.settings;
+    $('#setWorkdayMode').value = s.workdayMode || (s.useAutoHolidays ? 'china' : 'weekends');
+    $('#setHolidays').value = (s.extraHolidays || []).join('\n');
+    $('#setWorkdays').value = (s.extraWorkdays || []).join('\n');
+    openModal(workdayModal);
+  }
+
+  function openDataModal() {
+    $('#dataRangeNote').textContent = `农历数据 ${LUNAR_MIN}—${LUNAR_MAX} 年（内置），数据由 ChineseZodiac.com 月份初一资料构建，并以香港天文台对照表校验。数据保存在本机。`;
+    updateBackupUI();
+    openModal(dataModal);
   }
 
   function parseDateList(text) {
@@ -963,7 +1027,32 @@
     return Array.from(new Set(entries)).sort();
   }
 
-  function saveSettings() {
+  function saveThemeSetting() {
+    const value = $('#setThemeMode').value;
+    state.settings.themeMode = ['system', 'light', 'dark'].includes(value) ? value : 'system';
+    if (!save()) { render(); return; }
+    applyTheme();
+    render();
+  }
+
+  function saveNotifySetting() {
+    state.settings.notificationsEnabled = $('#setNotifyEnabled').checked;
+    const reminderTime = $('#setReminderTime').value || '09:00';
+    const [reminderHour, reminderMinute] = reminderTime.split(':').map(Number);
+    state.settings.reminderHour = Number.isInteger(reminderHour) && reminderHour >= 0 && reminderHour <= 23 ? reminderHour : 9;
+    state.settings.reminderMinute = Number.isInteger(reminderMinute) && reminderMinute >= 0 && reminderMinute <= 59 ? reminderMinute : 0;
+    if (!save()) { updateNotifyUI(); render(); return; }
+    updateNotifyUI();
+    render();
+  }
+
+  function saveQuarterSetting() {
+    state.settings.quarterLeadWorkdays = Number($('#setQuarterLead').value);
+    if (!save()) { render(); return; }
+    render();
+  }
+
+  function saveWorkdaySetting() {
     let extraHolidays, extraWorkdays;
     try {
       extraHolidays = parseDateList($('#setHolidays').value);
@@ -977,25 +1066,12 @@
       toast('同一天不能同时设为休息日和补班日：' + overlap.slice(0, 2).join('、'));
       return;
     }
-    state.settings.themeMode = ['system', 'light', 'dark'].includes($('#setThemeMode').value) ? $('#setThemeMode').value : 'system';
-    state.settings.notificationsEnabled = $('#setNotifyEnabled').checked;
-    const reminderTime = $('#setReminderTime').value || '09:00';
-    const [reminderHour, reminderMinute] = reminderTime.split(':').map(Number);
-    state.settings.reminderHour = Number.isInteger(reminderHour) && reminderHour >= 0 && reminderHour <= 23 ? reminderHour : 9;
-    state.settings.reminderMinute = Number.isInteger(reminderMinute) && reminderMinute >= 0 && reminderMinute <= 59 ? reminderMinute : 0;
-    state.settings.quarterLeadWorkdays = Number($('#setQuarterLead').value);
     state.settings.workdayMode = $('#setWorkdayMode').value;
     state.settings.useAutoHolidays = state.settings.workdayMode === 'china';
     state.settings.extraHolidays = extraHolidays;
     state.settings.extraWorkdays = extraWorkdays;
     clearHolidayCache();
-    if (!save()) {
-      updateNotifyUI();
-      render();
-      return;
-    }
-    applyTheme();
-    updateNotifyUI();
+    if (!save()) { render(); return; }
     render();
   }
 
@@ -1068,7 +1144,7 @@
       throw new Error('保存失败，已保留当前数据');
     }
     render();
-    closeModal(settingsModal);
+    closeModal(dataModal);
     toast(mode === 'merge' ? '已合并数据' : '已覆盖导入数据');
     return true;
   }
@@ -1102,7 +1178,7 @@
       state = restored;
       if (!save()) { render(); return; }
       render();
-      closeModal(settingsModal);
+      closeModal(dataModal);
       toast('已恢复上一次自动备份');
     } catch (e) { toast('恢复自动备份失败：' + e.message); }
   }
@@ -1380,9 +1456,25 @@
   function bind() {
     $('#btnAddTop').addEventListener('click', () => openEditor(null));
     $('#btnEmptyAdd').addEventListener('click', () => openEditor(null));
-    $('#btnSettings').addEventListener('click', openSettings);
+    $('#btnSettings').addEventListener('click', () => switchView('settings'));
     $('#btnArchiveTop').addEventListener('click', () => switchView('archive'));
-    $('#btnTabSettings').addEventListener('click', openSettings);
+    $('#btnTabSettings').addEventListener('click', () => switchView('settings'));
+
+    // 设置页按分类打开对应弹窗
+    $('#viewSettings').addEventListener('click', (e) => {
+      const item = e.target.closest('[data-setting]');
+      if (!item) return;
+      const openers = {
+        theme: openThemeModal,
+        notify: openNotifyModal,
+        quarter: openQuarterModal,
+        workday: openWorkdayModal,
+        data: openDataModal,
+        guide: () => openModal(guideModal)
+      };
+      const opener = openers[item.dataset.setting];
+      if (opener) opener();
+    });
 
     $$('.tab-item[data-view]').forEach((t) => {
       t.addEventListener('click', () => switchView(t.dataset.view));
@@ -1526,13 +1618,16 @@
 
     // 弹窗关闭
     $$('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal($('#' + b.dataset.close))));
-    const masks = [editModal, settingsModal, calcModal, guideModal, syncModal];
+    const masks = $$('.modal-mask');
     masks.forEach((mask) => {
       mask.addEventListener('mousedown', (e) => { if (e.target === mask) closeModal(mask); });
     });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      for (const mask of masks) if (!mask.hidden) { closeModal(mask); break; }
+      // Close the top-most visible dialog first, matching Android back behavior.
+      for (let i = masks.length - 1; i >= 0; i--) {
+        if (!masks[i].hidden) { closeModal(masks[i]); break; }
+      }
     });
 
     // 编辑表单
@@ -1574,13 +1669,13 @@
     });
 
     // 设置
-    $('#setThemeMode').addEventListener('change', saveSettings);
-    $('#setNotifyEnabled').addEventListener('change', saveSettings);
-    $('#setReminderTime').addEventListener('change', saveSettings);
-    $('#setQuarterLead').addEventListener('change', saveSettings);
-    $('#setWorkdayMode').addEventListener('change', saveSettings);
-    $('#setHolidays').addEventListener('blur', saveSettings);
-    $('#setWorkdays').addEventListener('blur', saveSettings);
+    $('#setThemeMode').addEventListener('change', saveThemeSetting);
+    $('#setNotifyEnabled').addEventListener('change', saveNotifySetting);
+    $('#setReminderTime').addEventListener('change', saveNotifySetting);
+    $('#setQuarterLead').addEventListener('change', saveQuarterSetting);
+    $('#setWorkdayMode').addEventListener('change', saveWorkdaySetting);
+    $('#setHolidays').addEventListener('blur', saveWorkdaySetting);
+    $('#setWorkdays').addEventListener('blur', saveWorkdaySetting);
     $('#btnExport').addEventListener('click', exportData);
     $('#btnImportMerge').addEventListener('click', () => { $('#importFile').dataset.mode = 'merge'; $('#importFile').click(); });
     $('#btnImportReplace').addEventListener('click', () => { $('#importFile').dataset.mode = 'replace'; $('#importFile').click(); });
@@ -1603,7 +1698,7 @@
       if (!confirm('清空所有倒数日与设置？当前数据会先自动备份，可在设置中恢复。是否继续？')) return;
       state = { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
       if (!save()) { render(); return; }
-      render(); closeModal(settingsModal); toast('已清空（可在设置中恢复上次自动备份）');
+      render(); closeModal(dataModal); toast('已清空（可在设置中恢复上次自动备份）');
     });
     $('#btnRequestNotify').addEventListener('click', requestNotify);
     const exactAlarmButton = $('#btnExactAlarm');
@@ -1634,8 +1729,12 @@
   window.syncNativeReminders = syncNativeReminders;
 
   window.__androidBack = function () {
-    const openModal = $$('.modal-mask').find((mask) => !mask.hidden);
-    if (openModal) { closeModal(openModal); return true; }
+    // Close the top-most dialog first. Dialogs are stacked in DOM order
+    // (edit → settings → sync code → calculator → guide), so the user sees the
+    // last visible one on top; closing the first one would leave it open.
+    const openModals = $$('.modal-mask').filter((mask) => !mask.hidden);
+    const topModal = openModals[openModals.length - 1];
+    if (topModal) { closeModal(topModal); return true; }
     if (ui.view !== 'list') { switchView('list'); return true; }
     return false;
   };
