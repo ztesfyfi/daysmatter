@@ -266,6 +266,14 @@ public class MainActivity extends Activity {
     private Map<String, String> plainHeaders() {
         Map<String, String> h = new HashMap<>();
         h.put("Cache-Control", "no-store");
+        // Defense in depth for the WebView that exposes AndroidBridge. Inline styles
+        // are needed for dynamic CSS custom properties; scripts must come from the
+        // bundled origin only, and any network egress is blocked.
+        h.put("Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                        + "img-src 'self' data:; connect-src 'none'; object-src 'none'; "
+                        + "base-uri 'none'; form-action 'none'; frame-src 'none'");
+        h.put("X-Content-Type-Options", "nosniff");
         return h;
     }
 
@@ -299,6 +307,7 @@ public class MainActivity extends Activity {
     private class Bridge {
         private static final String APP_DATA_PREFS = "daysmatter_app_data";
         private static final String APP_DATA_KEY = "state_json";
+        private static final String APP_DATA_BACKUP_KEY = "state_json_backup";
 
         @JavascriptInterface
         public String getAppData() {
@@ -309,8 +318,34 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean saveAppData(String json) {
             if (json == null || json.length() > 8 * 1024 * 1024) return false;
+            android.content.SharedPreferences prefs = getSharedPreferences(APP_DATA_PREFS, MODE_PRIVATE);
+            String previous = prefs.getString(APP_DATA_KEY, null);
+            android.content.SharedPreferences.Editor editor = prefs.edit().putString(APP_DATA_KEY, json);
+            // Keep the last good snapshot so overwrite imports and resets are recoverable.
+            if (previous != null && !previous.equals(json)) {
+                editor.putString(APP_DATA_BACKUP_KEY, previous);
+            }
+            return editor.commit();
+        }
+
+        @JavascriptInterface
+        public boolean hasAppDataBackup() {
             return getSharedPreferences(APP_DATA_PREFS, MODE_PRIVATE)
-                    .edit().putString(APP_DATA_KEY, json).commit();
+                    .getString(APP_DATA_BACKUP_KEY, null) != null;
+        }
+
+        @JavascriptInterface
+        public boolean restoreAppDataBackup() {
+            android.content.SharedPreferences prefs = getSharedPreferences(APP_DATA_PREFS, MODE_PRIVATE);
+            String backup = prefs.getString(APP_DATA_BACKUP_KEY, null);
+            if (backup == null || backup.length() > 8 * 1024 * 1024) return false;
+            String current = prefs.getString(APP_DATA_KEY, null);
+            android.content.SharedPreferences.Editor editor = prefs.edit().putString(APP_DATA_KEY, backup);
+            // Swap the pre-restore state into the backup slot so restoring is also reversible.
+            if (current != null && !current.equals(backup)) {
+                editor.putString(APP_DATA_BACKUP_KEY, current);
+            }
+            return editor.commit();
         }
 
         @JavascriptInterface
