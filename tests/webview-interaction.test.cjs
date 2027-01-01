@@ -209,8 +209,29 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     await page.locator('#settingsModal .modal-foot button[data-close="settingsModal"]').click();
 
+    // Android back key must close the sync-code modal instead of exiting the app.
+    await page.locator('#btnCreateSyncCode').click();
+    assert.equal(await page.locator('#syncModal').isVisible(), true);
+    assert.equal(await page.evaluate(() => window.__androidBack()), true,
+      'Android back should consume the open sync-code modal');
+    assert.equal(await page.locator('#syncModal').isVisible(), false,
+      'sync-code modal should close on Android back');
+
+    // Automatic local snapshot recovery after a destructive reset.
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#btnReset').click();
+    assert.equal(await page.locator('#dayList .day-row').count(), 0, 'reset should clear events');
+    await page.locator('#btnSettings').click();
+    assert.equal(await page.locator('#btnRestoreBackup').isVisible(), true,
+      'automatic backup recovery should be offered after a reset');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#btnRestoreBackup').click();
+    await page.waitForFunction(() => document.querySelector('#settingsModal').hidden === true);
+    assert.ok(await page.locator('#dayList .day-row').count() > 0,
+      'restoring the automatic backup should recover events');
+
     assert.deepEqual(pageErrors, [], 'page should not emit uncaught JavaScript errors');
-    console.log('WebView interaction smoke test passed: boot, navigation, create, edit, archive, restore, delete, settings persistence.');
+    console.log('WebView interaction smoke test passed: boot, navigation, create, edit, archive, restore, delete, settings persistence, Android back, automatic backup recovery.');
 
   } finally {
     if (browser) await browser.close();

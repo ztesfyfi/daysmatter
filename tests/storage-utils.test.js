@@ -85,4 +85,11 @@ const memoryRecovered = context.window.KeduStorage.restore(restoreWriteDenied, '
 assert.equal(memoryRecovered.source, 'backup');
 assert.equal(memoryRecovered.value.events[0].id, 'memory-only');
 
+const readBackup = context.window.KeduStorage.readBackup;
+assert.deepEqual(readBackup(memoryStorage({ backup: JSON.stringify({ events: [{ id: 'b' }] }) }),
+  'backup', normalizeIdentity).value.events[0].id, 'b');
+assert.equal(readBackup(memoryStorage({}), 'backup', normalizeIdentity).value, null);
+assert.ok(readBackup(memoryStorage({ backup: '{broken' }), 'backup', normalizeIdentity).error);
+assert.ok(readBackup(memoryStorage({ backup: JSON.stringify({ wrong: true }) }), 'backup', normalizeIdentity).error);
+
 console.log('Storage persistence and recovery tests passed.');

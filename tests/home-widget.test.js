@@ -1,13 +1,16 @@
 const fs = require('fs');
 const assert = require('assert');
 
-const manifest = fs.readFileSync('android/AndroidManifest.xml', 'utf8');
-const provider = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/CountdownWidgetProvider.java', 'utf8');
-const activity = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/MainActivity.java', 'utf8');
-const app = fs.readFileSync('app.js', 'utf8');
-const colors = fs.readFileSync('android/res/values/colors.xml', 'utf8');
-const nightColors = fs.readFileSync('android/res/values-night/colors.xml', 'utf8');
-const background = fs.readFileSync('android/res/drawable/widget_background.xml', 'utf8');
+// Normalize CRLF so source-text assertions behave identically on Windows checkouts.
+const read = (path) => fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+
+const manifest = read('android/AndroidManifest.xml');
+const provider = read('android/src/com/ztesfyfi/daysmatter/CountdownWidgetProvider.java');
+const activity = read('android/src/com/ztesfyfi/daysmatter/MainActivity.java');
+const app = read('app.js');
+const colors = read('android/res/values/colors.xml');
+const nightColors = read('android/res/values-night/colors.xml');
+const background = read('android/res/drawable/widget_background.xml');
 
 assert(provider.includes('AppWidgetManager.getInstance(context)'));
 assert(provider.includes('FLAG_IMMUTABLE'));
@@ -34,6 +37,12 @@ assert(app.includes('if (isWorkday(cursor)) workdayDates.push(toISO(cursor))'), 
 assert(app.includes('items: models,\n        workdayDates'));
 assert(!app.includes('holidayDates: Array.from(holidayDates)'), 'Widget payload must not ask Java to reimplement holiday rules');
 assert(app.includes('.slice(0, 20)'));
+assert(app.includes('let widgetWorkdayCache'), 'workday calendar generation should be cached');
+assert(activity.includes('Content-Security-Policy'), 'WebView must enforce a strict CSP');
+assert(manifest.includes('android:allowBackup="false"'), 'private app data must not be backed up');
+assert(activity.includes('APP_DATA_BACKUP_KEY'), 'native saves must keep a rollback snapshot');
+assert(read('android/build.sh').includes('$WEB/index.html'), 'APK asset list should be derived from index.html');
+assert(read('boot-error.js').includes('__keduBootStage = \'html-ready\''), 'error bootstrap must be external for CSP');
 
 const variants = [
   { size: '2x2', height: 110, items: 1 },
@@ -42,9 +51,9 @@ const variants = [
 ];
 for (const variant of variants) {
   const className = 'CountdownWidget' + variant.size + 'Provider';
-  const java = fs.readFileSync('android/src/com/ztesfyfi/daysmatter/' + className + '.java', 'utf8');
-  const metadata = fs.readFileSync('android/res/xml/countdown_widget_' + variant.size + '_info.xml', 'utf8');
-  const layout = fs.readFileSync('android/res/layout/widget_countdown_' + variant.size + '.xml', 'utf8');
+  const java = read('android/src/com/ztesfyfi/daysmatter/' + className + '.java');
+  const metadata = read('android/res/xml/countdown_widget_' + variant.size + '_info.xml');
+  const layout = read('android/res/layout/widget_countdown_' + variant.size + '.xml');
   assert(manifest.includes(className), 'Missing manifest receiver ' + className);
   const receiverStart = manifest.indexOf('android:name="com.ztesfyfi.daysmatter.' + className + '"');
   const receiverEnd = manifest.indexOf('</receiver>', receiverStart);
@@ -67,7 +76,7 @@ for (const name of ['widget_surface', 'widget_border', 'widget_title', 'widget_c
   assert(colors.includes('name="' + name + '"'), 'Missing light color ' + name);
   assert(nightColors.includes('name="' + name + '"'), 'Missing night color ' + name);
 }
-const labels = fs.readFileSync('android/res/values/strings.xml', 'utf8');
+const labels = read('android/res/values/strings.xml');
 for (const size of ['2x2', '2x4', '2x5']) {
   assert(labels.includes('widget_' + size + '_label'));
   assert(labels.includes('widget_' + size + '_description'));
