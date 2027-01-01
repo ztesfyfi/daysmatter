@@ -278,6 +278,60 @@ section[hidden] { display: none !important; }
 .row-block.archived { background: #A9AFB8; }
 .row-block.future .num, .row-block.past .num { font-size: 27px; }
 
+/* 卡片式显示（设置 → 外观与显示 → 首页显示样式） */
+:root[data-layout="card"] .day-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+:root[data-layout="card"] .day-row {
+  position: relative;
+  flex-direction: column;
+  min-height: 112px;
+  border-radius: 10px;
+}
+:root[data-layout="card"] .row-block {
+  width: 100%;
+  height: 50px;
+  padding: 0 8px;
+  border-radius: 0;
+}
+:root[data-layout="card"] .row-block .num { font-size: 26px; }
+:root[data-layout="card"] .row-block .num.num-medium { font-size: 20px; }
+:root[data-layout="card"] .row-block .num.num-long { font-size: 16px; }
+:root[data-layout="card"] .row-block.future .num,
+:root[data-layout="card"] .row-block.past .num { font-size: 26px; }
+:root[data-layout="card"] .row-main {
+  flex: 1;
+  justify-content: flex-start;
+  padding: 8px 11px 7px;
+  gap: 2px;
+}
+:root[data-layout="card"] .row-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.3;
+  padding-right: 20px;
+}
+:root[data-layout="card"] .row-drag-handle {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  color: var(--faint);
+}
+:root[data-layout="card"] .row-drag-handle:active { color: var(--blue); }
+:root[data-layout="card"] .row-drag-handle span { width: 10px; height: 2px; }
+:root[data-layout="card"] .day-row.drop-before,
+:root[data-layout="card"] .day-row.drop-after {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px var(--blue);
+}
+
 /* ---------------- 空状态 / 同步提示 ---------------- */
 .empty-state {
   text-align: center;

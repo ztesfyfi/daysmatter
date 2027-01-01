@@ -24,6 +24,7 @@ ANDROID_JAR="$SDK/platforms/$PLATFORM/android.jar"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"   # android/
 WEB="$(cd "$HERE/.." && pwd)"           # 仓库根目录（Web 资源所在）
+python3 "$HERE/tools/materialize_icons.py"
 OUT="$HERE/build"
 DIST="$WEB/dist"
 VERSION="${VERSION:-$(python3 - "$HERE/AndroidManifest.xml" <<'PY'

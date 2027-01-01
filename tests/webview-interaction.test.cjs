@@ -235,6 +235,49 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     await page.locator('#themeModal .modal-foot button[data-close="themeModal"]').click();
 
+    // Display style shares the appearance dialog, defaults to list, and survives reload.
+    assert.equal(await page.locator('#viewSettings [data-setting="display"] .si-value').innerText(), '列表式');
+    await page.locator('#viewSettings [data-setting="display"]').click();
+    await page.locator('#themeModal').waitFor({ state: 'visible' });
+    await page.locator('#setListLayout').selectOption('card');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.layout), 'card');
+    await page.locator('#themeModal .modal-foot button[data-close="themeModal"]').click();
+    assert.equal(await page.locator('#viewSettings [data-setting="display"] .si-value').innerText(), '卡片式');
+    const cardGrid = await page.locator('#dayList').evaluate(el => {
+      const cs = getComputedStyle(el);
+      return { display: cs.display, columns: cs.gridTemplateColumns };
+    });
+    assert.equal(cardGrid.display, 'grid', 'card layout should use a grid');
+    assert.match(cardGrid.columns, /repeat\(2,\s*minmax\(0(?:px)?,\s*1fr\)\)/, 'card layout should show two columns');
+    await page.locator('.tab-item[data-view="list"]').click();
+    const cardOrder = await page.locator('#dayList .day-row').first().evaluate(row => {
+      const main = row.querySelector('.row-main').getBoundingClientRect();
+      const block = row.querySelector('.row-block').getBoundingClientRect();
+      return { mainTop: main.top, blockTop: block.top, mainLeft: main.left, blockLeft: block.left };
+    });
+    assert.ok(cardOrder.mainTop < cardOrder.blockTop, 'card layout should show the event above the day count');
+    assert.ok(Math.abs(cardOrder.mainLeft - cardOrder.blockLeft) < 2, 'card sections should share the same left edge');
+    await page.locator('#btnTabSettings').click();
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__keduReady === true, null, { timeout: 10000 });
+    await page.locator('#btnSettings').click();
+    await page.locator('#viewSettings [data-setting="display"]').click();
+    await page.locator('#themeModal').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#setListLayout').inputValue(), 'card',
+      'display style should persist after reload');
+    await page.locator('#setListLayout').selectOption('list');
+    await page.locator('#themeModal .modal-foot button[data-close="themeModal"]').click();
+    assert.equal(await page.locator('#viewSettings [data-setting="display"] .si-value').innerText(), '列表式');
+    await page.locator('.tab-item[data-view="list"]').click();
+    const listOrder = await page.locator('#dayList .day-row').first().evaluate(row => {
+      const main = row.querySelector('.row-main').getBoundingClientRect();
+      const block = row.querySelector('.row-block').getBoundingClientRect();
+      return { mainTop: main.top, blockTop: block.top, mainLeft: main.left, blockLeft: block.left };
+    });
+    assert.ok(listOrder.mainLeft < listOrder.blockLeft, 'list layout should keep the event left of the day count');
+    assert.ok(Math.abs(listOrder.mainTop - listOrder.blockTop) < 2, 'list sections should share the same top edge');
+    await page.locator('#btnTabSettings').click();
+
     // Other categories keep their own dialogs and update the page summary immediately.
     await page.locator('#viewSettings [data-setting="quarter"]').click();
     await page.locator('#quarterModal').waitFor({ state: 'visible' });

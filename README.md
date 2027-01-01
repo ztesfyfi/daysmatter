@@ -36,7 +36,7 @@
 
 ## 应用图标
 
-新图标以**倒数刻度盘**为主体：深蓝渐变底色、环形刻度、黄色进度弧与星点，中心以醒目的数字符号表达倒数主题。图标为 Android 自适应图标，并提供旧版启动器兼容资源；传统图标底板圆角已收敛至 10dp，避免视觉上过度圆润。
+新图标与 myime 采用同一套 3D 立体插画语言：蓝色渐变圆角底、倾斜的白色螺旋装订日历与巨大的深蓝「1」，配橙色弧线、云朵与星点，表达「从今天起倒数第 1 天」；提供 mdpi 至 xxxhdpi 五档密度位图。
 
 ## 自己构建 APK
 
@@ -93,7 +93,8 @@ APK 工作流支持手动触发用于构建验证；推送 `v*` 标签时会先�
 │   ├── src/.../CountdownWidget2x4Provider.java  2×4 小组件
 │   ├── src/.../CountdownWidget2x5Provider.java  2×5 小组件
 │   ├── res/                       图标、主题、字符串
-│   └── build.sh                   构建脚本
+│   ├── build.sh                   构建脚本
+│   └── tools/                     启动器图标资源与还原脚本
 ├── dist/                 构建输出目录（不提交签名 APK）
 ├── docs/screenshots/
 └── .github/workflows/    GitHub Actions

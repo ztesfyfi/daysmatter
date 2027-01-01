@@ -67,6 +67,9 @@ jobs:
       - name: 香港天文台独立农历核对（1901—2100）
         run: python3 scripts/validate-hko-lunar-data.py
 
+      - name: 还原启动器图标资源
+        run: python3 android/tools/materialize_icons.py
+
       - name: Android Manifest XML 检查
         run: python3 -c "import pathlib, xml.etree.ElementTree as ET; files=list(pathlib.Path('android').rglob('*.xml')); [ET.parse(p) for p in files]; print(f'{len(files)} Android XML files OK')"
 

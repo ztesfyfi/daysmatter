@@ -26,7 +26,8 @@
     useAutoHolidays: true,
     extraHolidays: [],
     extraWorkdays: [],
-    themeMode: 'system'
+    themeMode: 'system',
+    listLayout: 'list'
   };
   // 对外公布的农历支持范围（1979 年为年初衔接数据，不对外提供选择）
   const LUNAR_MIN = LunarCN.START + 1;
@@ -266,6 +267,7 @@
   }
 
   function render() {
+    applyLayout();
     renderAppbar();
     renderList();
     renderTimelineView();
@@ -950,7 +952,13 @@
     else if (systemTheme.addListener) systemTheme.addListener(onSystemThemeChange);
   }
 
+  function applyLayout() {
+    const layout = state.settings.listLayout === 'card' ? 'card' : 'list';
+    document.documentElement.dataset.layout = layout;
+  }
+
   const THEME_LABELS = { system: '跟随系统', light: '浅色模式', dark: '深色模式' };
+  const LAYOUT_LABELS = { list: '列表式', card: '卡片式' };
   const WORKDAY_LABELS = { weekends: '仅周末双休', china: '中国官方节假日', custom: '自定义日期' };
 
   function reminderTimeText(s) {
@@ -976,6 +984,7 @@
       if (el) el.textContent = text;
     };
     setText('siTheme', THEME_LABELS[s.themeMode] || THEME_LABELS.system);
+    setText('siDisplay', LAYOUT_LABELS[s.listLayout] || LAYOUT_LABELS.list);
     const notifyLabel = notifySummary();
     const notifyText = s.notificationsEnabled !== false
       ? `${notifyLabel} · ${reminderTimeText(s)}` : notifyLabel;
@@ -990,6 +999,7 @@
   function openThemeModal() {
     const s = state.settings;
     $('#setThemeMode').value = THEME_LABELS[s.themeMode] ? s.themeMode : 'system';
+    $('#setListLayout').value = LAYOUT_LABELS[s.listLayout] ? s.listLayout : 'list';
     openModal(themeModal);
   }
 
@@ -1029,7 +1039,9 @@
 
   function saveThemeSetting() {
     const value = $('#setThemeMode').value;
+    const layout = $('#setListLayout').value;
     state.settings.themeMode = ['system', 'light', 'dark'].includes(value) ? value : 'system';
+    state.settings.listLayout = ['list', 'card'].includes(layout) ? layout : 'list';
     if (!save()) { render(); return; }
     applyTheme();
     render();
@@ -1466,6 +1478,7 @@
       if (!item) return;
       const openers = {
         theme: openThemeModal,
+        display: openThemeModal,
         notify: openNotifyModal,
         quarter: openQuarterModal,
         workday: openWorkdayModal,
@@ -1670,6 +1683,7 @@
 
     // 设置
     $('#setThemeMode').addEventListener('change', saveThemeSetting);
+    $('#setListLayout').addEventListener('change', saveThemeSetting);
     $('#setNotifyEnabled').addEventListener('change', saveNotifySetting);
     $('#setReminderTime').addEventListener('change', saveNotifySetting);
     $('#setQuarterLead').addEventListener('change', saveQuarterSetting);
