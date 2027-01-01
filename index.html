@@ -6,26 +6,10 @@
 <title>刻度 · 倒数日</title>
 <meta name="theme-color" content="#2E7CF6" id="themeColorMeta">
 <link rel="stylesheet" href="styles.css">
+<script src="boot-error.js"></script>
 </head>
 <body>
-<style>
-#keduRuntimeError{display:none;position:fixed;z-index:99999;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));max-height:35vh;overflow:auto;padding:12px;border-radius:10px;background:#8b1e1e;color:#fff;font:13px/1.5 monospace;white-space:pre-wrap;box-shadow:0 4px 20px #0005}
-</style>
 <div id="keduRuntimeError" role="alert"></div>
-<script>
-(function(){
-  function report(label, detail){
-    var box=document.getElementById('keduRuntimeError');
-    if(!box)return;
-    box.style.display='block';
-    box.textContent='刻度运行错误：'+label+'\\n'+String(detail||'未知错误');
-  }
-  window.addEventListener('error',function(e){report(e.message||'脚本加载或执行失败',(e.filename||'')+':'+(e.lineno||0)+'\\n'+(e.error&&e.error.stack||''));},true);
-  window.addEventListener('unhandledrejection',function(e){report('异步任务失败',e.reason&&e.reason.stack||e.reason);});
-  window.__keduBootStage='html-ready';
-})();
-</script>
-
 
 <div class="app">
 
@@ -340,8 +324,11 @@
           <span class="spacer"></span>
           <button class="btn btn-danger-ghost btn-sm" id="btnReset">清空</button>
         </div>
+        <div class="set-row">
+          <button class="btn btn-ghost btn-sm" id="btnRestoreBackup" hidden>恢复上次自动备份</button>
+        </div>
         <p class="set-desc" id="dataRangeNote">—</p>
-        <p class="set-desc">备份包含完整性校验。合并导入保留本机设置；同步码仅用于两台设备间手动复制，不经过服务器、不上传数据。</p>
+        <p class="set-desc">每次写入都会自动保留上一份本机快照，可在覆盖导入或清空后恢复。备份包含完整性校验；合并导入保留本机设置；同步码仅用于两台设备间手动复制，不经过服务器、不上传数据。</p>
       </section>
 
       <div class="modal-foot">
