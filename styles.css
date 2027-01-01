@@ -963,3 +963,11 @@ section[hidden] { display: none !important; }
 @media (max-width: 380px) {
   .row-block.future .num.num-long, .row-block.past .num.num-long, .row-block.task .num.num-long { font-size: 15px; }
 }
+
+/* In-app startup/runtime error panel (kept in CSS so WebView CSP needs no inline style). */
+#keduRuntimeError {
+  display: none; position: fixed; z-index: 99999; left: 8px; right: 8px;
+  bottom: calc(72px + env(safe-area-inset-bottom)); max-height: 35vh; overflow: auto;
+  padding: 12px; border-radius: 10px; background: #8b1e1e; color: #fff;
+  font: 13px/1.5 monospace; white-space: pre-wrap; box-shadow: 0 4px 20px #0005;
+}
