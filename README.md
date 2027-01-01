@@ -57,7 +57,7 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 
 > 注意：`build-tools;34.0.0` 自带的 d8（R8 8.2.2）在处理本工程的匿名内部类时会内部 NPE，脚本默认用 `35.0.0`，也可用 `BT_VER=...` 覆盖。
 
-APK 工作流支持手动触发用于构建验证；推送 `v*` 标签时会先运行源码与测试校验（并核对标签版本与 `versionName`），再自动构建、校验签名与 zipalign，并将 APK 和 SHA256SUMS.txt 发布到对应 GitHub Release。源码验证 CI 不生成 APK。
+APK 工作流支持手动触发，也会在推送 `main` 时自动构建：先运行源码与测试校验，再自动构建、校验签名与 zipalign，并把 APK 和 SHA256SUMS.txt 作为 Actions Artifact 供下载。推送 `v*` 标签时还会额外核对标签版本与 `versionName`，并将 APK 发布到对应 GitHub Release。
 
 ### 签名安全与旧版迁移
 
