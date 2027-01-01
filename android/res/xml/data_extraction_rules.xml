@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- Personal countdown data stays on-device: no cloud or device-to-device extraction. -->
+    <cloud-backup disableAll="true" />
+    <transfer disableAll="true" />
+</data-extraction-rules>

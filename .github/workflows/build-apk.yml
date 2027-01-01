@@ -10,8 +10,13 @@ permissions:
   contents: write
 
 jobs:
+  source-check:
+    name: 源码与测试校验
+    uses: ./.github/workflows/validate-source.yml
+
   apk:
     name: 构建 APK
+    needs: source-check
     runs-on: ubuntu-latest
 
     steps:
@@ -36,6 +41,17 @@ jobs:
           test -x "$SDK/build-tools/35.0.0/aapt2" || { echo "缺少 aapt2"; exit 1; }
           test -f "$SDK/platforms/android-34/android.jar" || { echo "缺少 android.jar"; exit 1; }
 
+      - name: 校验标签与版本号
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 -c 'import re; print(re.search(r"android:versionName=\"([^\"]+)\"", open("android/AndroidManifest.xml", encoding="utf-8").read()).group(1))')"
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          test "$VERSION" = "$TAG_VERSION" || {
+            echo "标签 v$TAG_VERSION 与 AndroidManifest.xml 的 versionName $VERSION 不一致" >&2
+            exit 1
+          }
+
       - name: 构建
         env:
           KEDU_KEYSTORE_BASE64: ${{ secrets.KEDU_KEYSTORE_BASE64 }}
@@ -51,7 +67,7 @@ jobs:
         run: |
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           set -euo pipefail
-          APK="dist/kedu-1.0.3.apk"
+          APK="$(ls dist/kedu-*.apk | head -n 1)"
           "$SDK/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$SDK/build-tools/35.0.0/zipalign" -c -p -v 4 "$APK"
 

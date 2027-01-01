@@ -6,7 +6,7 @@
 # 前置：JDK 17+ 与 Android SDK
 #   sdkmanager "platforms;android-34" "build-tools;34.0.0"
 # 用法：
-#   ./build.sh                    # 输出 ../dist/kedu-1.0.3.apk
+#   ./build.sh                    # 输出 ../dist/kedu-<versionName>.apk
 #   ANDROID_SDK_ROOT=/path ./build.sh
 # ============================================================
 set -euo pipefail
@@ -17,13 +17,25 @@ SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 BT_VER="${BT_VER:-35.0.0}"
 PLATFORM="${PLATFORM:-android-34}"
 BT="$SDK/build-tools/$BT_VER"
+# Windows SDK ships d8/apksigner as .bat wrappers rather than executables.
+D8="$BT/d8"; [ -x "$D8" ] || D8="$BT/d8.bat"
+APKSIGNER="$BT/apksigner"; [ -x "$APKSIGNER" ] || APKSIGNER="$BT/apksigner.bat"
 ANDROID_JAR="$SDK/platforms/$PLATFORM/android.jar"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"   # android/
 WEB="$(cd "$HERE/.." && pwd)"           # 仓库根目录（Web 资源所在）
 OUT="$HERE/build"
 DIST="$WEB/dist"
-NAME="${NAME:-kedu-1.0.3.apk}"
+VERSION="${VERSION:-$(python3 - "$HERE/AndroidManifest.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding='utf-8').read()
+match = re.search(r'android:versionName="([^"]+)"', text)
+if not match:
+    raise SystemExit('AndroidManifest.xml 缺少 android:versionName')
+print(match.group(1))
+PY
+)}"
+NAME="${NAME:-kedu-${VERSION}.apk}"
 
 # Release signing material is injected at runtime from GitHub Actions Secrets.
 : "${KEDU_KEYSTORE_BASE64:?Missing KEDU_KEYSTORE_BASE64 secret}"
@@ -60,14 +72,23 @@ mkdir -p "$OUT/assets/www" "$OUT/classes" "$OUT/dex" "$OUT/gen" "$DIST"
 rm -f "$DIST"/kedu-*.apk "$DIST"/kedu-*.apk.idsig "$DIST/SHA256SUMS.txt"
 
 echo "[1/7] 复制 Web 资源到 assets/www"
-REQUIRED_WEB_ASSETS=(index.html styles.css app.js lunar.js lunar-data.js workday-data.js data-transfer.js security-utils.js storage-utils.js state-utils.js)
-for f in "${REQUIRED_WEB_ASSETS[@]}"; do
+# Derive every bundled web asset from index.html so a new script/stylesheet can
+# never be omitted from the APK while still passing the build.
+python3 - "$WEB/index.html" "$OUT/web_assets.txt" <<'PY'
+import pathlib, re, sys
+html = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
+assets = ['index.html'] + list(dict.fromkeys(
+    re.findall(r'<(?:script\s+src|link\s+rel="stylesheet"\s+href)="([A-Za-z0-9_.-]+)"', html)))
+pathlib.Path(sys.argv[2]).write_bytes(('\n'.join(assets) + '\n').encode('utf-8'))
+PY
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
   if [ ! -s "$WEB/$f" ]; then
     echo "缺少 APK 必需资源：$WEB/$f" >&2
     exit 1
   fi
   cp "$WEB/$f" "$OUT/assets/www/"
-done
+done < "$OUT/web_assets.txt"
 
 echo "[2/7] 编译资源"
 "$BT/aapt2" compile --dir "$HERE/res" -o "$OUT/res.zip"
@@ -83,14 +104,31 @@ echo "[3/7] 链接 APK 与生成 R.java"
   "$OUT/res.zip"
 
 echo "[4/7] 编译 Java"
-find "$HERE/src" "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
+if command -v cygpath >/dev/null 2>&1; then
+  # Git Bash on Windows: javac needs native Windows paths inside the argfile.
+  find "$HERE/src" "$OUT/gen" -name '*.java' | while IFS= read -r f; do cygpath -w "$f"; done > "$OUT/sources.txt"
+  JAVAC_CP="$(cygpath -w "$ANDROID_JAR")"
+  JAVAC_OUT="$(cygpath -w "$OUT/classes")"
+else
+  find "$HERE/src" "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
+  JAVAC_CP="$ANDROID_JAR"
+  JAVAC_OUT="$OUT/classes"
+fi
 javac -encoding UTF-8 --release 8 -Xlint:-options \
-  -classpath "$ANDROID_JAR" -d "$OUT/classes" @"$OUT/sources.txt"
+  -classpath "$JAVAC_CP" -d "$JAVAC_OUT" @"$OUT/sources.txt"
 
 echo "[5/7] D8 转 dex"
+if command -v cygpath >/dev/null 2>&1; then
+  find "$OUT/classes" -name '*.class' | while IFS= read -r f; do cygpath -w "$f"; done > "$OUT/classes.txt"
+  D8_LIB="$(cygpath -w "$ANDROID_JAR")"
+  D8_OUT="$(cygpath -w "$OUT/dex")"
+else
+  find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
+  D8_LIB="$ANDROID_JAR"
+  D8_OUT="$OUT/dex"
+fi
 # shellcheck disable=SC2046
-"$BT/d8" --release --min-api 24 --lib "$ANDROID_JAR" \
-  --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+"$D8" --release --min-api 24 --lib "$D8_LIB" --output "$D8_OUT" $(cat "$OUT/classes.txt")
 
 echo "[6/7] 合并 classes.dex 并对齐"
 python3 - "$OUT/base.apk" "$OUT/dex/classes.dex" "$OUT/unsigned.apk" <<'PY'
@@ -107,7 +145,7 @@ PY
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
 echo "[7/7] 签名"
-"$BT/apksigner" sign \
+"$APKSIGNER" sign \
   --ks "$SIGNING_KEYSTORE_FILE" \
   --ks-type JKS \
   --ks-pass "pass:$KEDU_KEYSTORE_PASSWORD" \
@@ -116,15 +154,11 @@ echo "[7/7] 签名"
   --min-sdk-version 24 \
   --out "$DIST/$NAME" "$OUT/aligned.apk"
 
-"$BT/apksigner" verify --print-certs "$DIST/$NAME"
+"$APKSIGNER" verify --print-certs "$DIST/$NAME"
 echo
-python3 - "$DIST/$NAME" <<'PY'
-import sys, zipfile
-required = [
-    "index.html", "styles.css", "app.js", "lunar.js", "lunar-data.js",
-    "workday-data.js", "data-transfer.js", "security-utils.js",
-    "storage-utils.js", "state-utils.js",
-]
+python3 - "$DIST/$NAME" "$OUT/web_assets.txt" <<'PY'
+import pathlib, sys, zipfile
+required = [line.strip() for line in pathlib.Path(sys.argv[2]).read_text(encoding='utf-8').splitlines() if line.strip()]
 with zipfile.ZipFile(sys.argv[1]) as apk:
     names = set(apk.namelist())
 missing = [f"assets/www/{name}" for name in required if f"assets/www/{name}" not in names]

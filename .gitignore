@@ -1,6 +1,8 @@
 # 构建产物
 android/build/
+dist/*.apk
 dist/*.idsig
+dist/SHA256SUMS.txt
 
 # Signing material must never be added as a new tracked file.
 *.jks
