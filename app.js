@@ -272,17 +272,25 @@
     renderBooksView();
     renderRemindersView();
     renderArchiveView();
+    updateBackupUI();
     syncHomeWidget();
   }
 
-  // Keep the Android launcher widget in sync with the same sorted models as the home screen.
+  let widgetWorkdayCache = { key: '', dates: [] };
+
+  // Keep the Android launcher widget in sync with the soonest upcoming events.
+  // Manual ordering governs the home list; the widget always shows the nearest
+  // dates first, as documented, so a far-future pinned event cannot crowd them out.
   function syncHomeWidget() {
     try {
       if (!window.AndroidBridge || !window.AndroidBridge.updateWidget) return;
       // Send a small rolling queue so the native widget can advance to the next event
       // when a date passes, even if the user has not opened the app again.
-      const models = sortModels(activeEvents().map((ev) => buildModel(ev, TODAY)), 'soon')
+      const models = activeEvents().map((ev) => buildModel(ev, TODAY))
         .filter((m) => m.dueDate && (m.kind === 'task' ? !m.overdue : m.days >= 0))
+        .sort((a, b) => a.sort - b.sort
+          || (a.dueDate - b.dueDate)
+          || a.title.localeCompare(b.title, 'zh-Hans-CN'))
         .slice(0, 20)
         .map((m) => ({
           title: m.title,
@@ -299,18 +307,27 @@
         && dayDiff(TODAY, fromISO(item.targetDate)) < 36600);
       const maxDateKey = taskModels.reduce((max, item) =>
         item.targetDate > max ? item.targetDate : max, todayKey);
-      const maxYear = Number(maxDateKey.slice(0, 4));
       // JS is the single source of truth for workday rules. Send the resolved
       // workday calendar to Android; Java only counts the supplied true dates.
+      // Cache by rule signature + horizon to avoid regenerating up to 36,600 days
+      // on every render (tab switch, chip click, dialog close, ...).
+      const settings = state.settings || {};
+      const calendarKey = [todayKey, maxDateKey, settings.workdayMode,
+        (settings.extraHolidays || []).join(','), (settings.extraWorkdays || []).join(',')].join('|');
       const workdayDates = [];
       if (taskModels.length) {
-        let cursor = addDays(TODAY, 1);
-        const end = fromISO(maxDateKey);
-        let generatedDays = 0;
-        while (cursor <= end && generatedDays < 36600) {
-          if (isWorkday(cursor)) workdayDates.push(toISO(cursor));
-          cursor = addDays(cursor, 1);
-          generatedDays++;
+        if (widgetWorkdayCache.key === calendarKey) {
+          widgetWorkdayCache.dates.forEach((d) => workdayDates.push(d));
+        } else {
+          let cursor = addDays(TODAY, 1);
+          const end = fromISO(maxDateKey);
+          let generatedDays = 0;
+          while (cursor <= end && generatedDays < 36600) {
+            if (isWorkday(cursor)) workdayDates.push(toISO(cursor));
+            cursor = addDays(cursor, 1);
+            generatedDays++;
+          }
+          widgetWorkdayCache = { key: calendarKey, dates: workdayDates.slice() };
         }
       }
       const widgetData = {
@@ -808,6 +825,23 @@
     hint.textContent = `${leapNote}。${dayNote || `该月 ${dim} 天。`} 数据范围 ${LUNAR_MIN}—${LUNAR_MAX}。`;
   }
 
+  // Switching an existing event's kind must not leave behind fields from the
+  // previous kind (e.g. leadDays on a task or taskRule on an anniversary).
+  function pruneKindFields(ev) {
+    const allowed = new Set(['id', 'title', 'kind', 'category', 'note', 'pinned',
+      'createdAt', 'order', 'archived']);
+    if (ev.kind === 'anniversary') {
+      ['calendar', 'month', 'day', 'startYear', 'leadDays'].forEach((k) => allowed.add(k));
+      if (ev.calendar === 'lunar') allowed.add('isLeap');
+    } else if (ev.kind === 'countdown') {
+      ['date', 'leadDays'].forEach((k) => allowed.add(k));
+    } else {
+      ['taskRule', 'leadWorkdays'].forEach((k) => allowed.add(k));
+      if (ev.taskRule !== 'quarter') allowed.add('date');
+    }
+    for (const key of Object.keys(ev)) if (!allowed.has(key)) delete ev[key];
+  }
+
   function submitForm(e) {
     e.preventDefault();
     const title = $('#fTitle').value.trim();
@@ -869,6 +903,7 @@
 
     if (editing) {
       Object.assign(editing, base, { createdAt: editing.createdAt || Date.now() });
+      pruneKindFields(editing);
     } else {
       const nextOrder = state.events.reduce((max, ev) => Math.max(max, Number(ev.order) || 0), -1) + 1;
       state.events.push(Object.assign({ id: uid(), createdAt: Date.now(), order: nextOrder, pinned: false }, base));
@@ -1036,6 +1071,40 @@
     closeModal(settingsModal);
     toast(mode === 'merge' ? '已合并数据' : '已覆盖导入数据');
     return true;
+  }
+
+  function hasAutoBackup() {
+    if (window.AndroidBridge && typeof window.AndroidBridge.hasAppDataBackup === 'function') {
+      return !!window.AndroidBridge.hasAppDataBackup();
+    }
+    try { return window.localStorage.getItem(BACKUP_KEY) !== null; }
+    catch (e) { return false; }
+  }
+
+  function updateBackupUI() {
+    const btn = $('#btnRestoreBackup');
+    if (btn) btn.hidden = !hasAutoBackup();
+  }
+
+  function restoreAutoBackup() {
+    if (!confirm('用上一次自动备份替换当前数据？当前数据会保存为新的自动备份，可再次恢复。是否继续？')) return;
+    try {
+      let restored;
+      if (window.AndroidBridge && typeof window.AndroidBridge.restoreAppDataBackup === 'function') {
+        if (!window.AndroidBridge.restoreAppDataBackup()) { toast('没有可恢复的自动备份'); return; }
+        const raw = window.AndroidBridge.getAppData();
+        restored = normalizeState(JSON.parse(raw));
+      } else {
+        const result = KeduStorage.readBackup(window.localStorage, BACKUP_KEY, normalizeState);
+        if (!result.value) { toast('没有可恢复的自动备份'); return; }
+        restored = result.value;
+      }
+      state = restored;
+      if (!save()) { render(); return; }
+      render();
+      closeModal(settingsModal);
+      toast('已恢复上一次自动备份');
+    } catch (e) { toast('恢复自动备份失败：' + e.message); }
   }
 
   function parseImportObject(parsed) {
@@ -1529,11 +1598,12 @@
     });
     $('#btnApplySyncCode').addEventListener('click', applySyncCode);
     $('#btnCopySyncCode').addEventListener('click', copySyncCode);
+    $('#btnRestoreBackup').addEventListener('click', restoreAutoBackup);
     $('#btnReset').addEventListener('click', () => {
-      if (!confirm('清空所有倒数日与设置？此操作不可撤销。')) return;
+      if (!confirm('清空所有倒数日与设置？当前数据会先自动备份，可在设置中恢复。是否继续？')) return;
       state = { events: [], settings: { ...DEFAULT_SETTINGS }, books: null };
       if (!save()) { render(); return; }
-      render(); closeModal(settingsModal); toast('已清空');
+      render(); closeModal(settingsModal); toast('已清空（可在设置中恢复上次自动备份）');
     });
     $('#btnRequestNotify').addEventListener('click', requestNotify);
     const exactAlarmButton = $('#btnExactAlarm');
@@ -1564,10 +1634,8 @@
   window.syncNativeReminders = syncNativeReminders;
 
   window.__androidBack = function () {
-    if (!editModal.hidden) { closeModal(editModal); return true; }
-    if (!settingsModal.hidden) { closeModal(settingsModal); return true; }
-    if (!calcModal.hidden) { closeModal(calcModal); return true; }
-    if (guideModal && !guideModal.hidden) { closeModal(guideModal); return true; }
+    const openModal = $$('.modal-mask').find((mask) => !mask.hidden);
+    if (openModal) { closeModal(openModal); return true; }
     if (ui.view !== 'list') { switchView('list'); return true; }
     return false;
   };
@@ -1594,7 +1662,7 @@
     const box = document.getElementById('keduRuntimeError');
     if (box) {
       box.style.display = 'block';
-      box.textContent = '刻度启动失败（' + window.__keduBootStage + '）\\n' + (error && error.stack || error);
+      box.textContent = '刻度启动失败（' + window.__keduBootStage + '）\n' + (error && error.stack || error);
     }
   }
 
