@@ -29,7 +29,7 @@
 [**⬇️ 下载最新 APK**](https://github.com/ztesfyfi/daysmatter/releases/latest) · [查看所有 Releases](https://github.com/ztesfyfi/daysmatter/releases)
 
 - 正式 APK 会随 `v*` 版本标签构建，并自动附加到 GitHub Releases；仅运行手动构建时，APK 只作为 Actions Artifact，不会出现在 Releases 页面
-- 当前源码版本：**1.0.3**（唯一来源为 `android/AndroidManifest.xml` 的 `android:versionName`，构建脚本与发版工作流会据此推导 APK 文件名并校验标签一致）；新图标与新签名证书从此版本开始使用
+- 当前源码版本：**1.0.4**（唯一来源为 `android/AndroidManifest.xml` 的 `android:versionName`，构建脚本与发版工作流会据此推导 APK 文件名并校验标签一致）；新图标、显示样式切换与紧凑卡片布局从此版本开始使用
 - 支持 Android 7.0（API 24）及以上；包名 `com.ztesfyfi.daysmatter`
 - 由于 1.0.3 使用新的签名证书，旧版安装用户需要先在旧 App 内导出 JSON 备份，再卸载旧版、安装新版本并导入备份；后续版本可直接覆盖升级
 - 首次安装需在系统里允许「安装未知来源应用」
@@ -48,16 +48,23 @@
 sdkmanager "platforms;android-34" "build-tools;35.0.0"
 ```
 
-构建：
+构建需要注入发布签名材料（不要写进仓库或脚本）：
 
 ```bash
 export ANDROID_SDK_ROOT=/path/to/android-sdk
-./android/build.sh            # 输出 dist/kedu-1.0.3.apk
+export KEDU_KEYSTORE_BASE64="$(base64 -w0 /path/to/release.jks)"
+export KEDU_KEYSTORE_PASSWORD="你的密钥库密码"
+export KEDU_KEY_ALIAS="你的密钥别名"
+./android/build.sh            # 输出 dist/kedu-1.0.4.apk
 ```
+
+脚本会先从 `android/tools/ic_launcher_assets.json` 还原各密度启动器图标，再复制 `index.html` 引用的全部 Web 资源、编译 Java、dex、对齐并用上面的密钥签名；最后执行 `apksigner verify` 与内置资源完整性检查。
 
 > 注意：`build-tools;34.0.0` 自带的 d8（R8 8.2.2）在处理本工程的匿名内部类时会内部 NPE，脚本默认用 `35.0.0`，也可用 `BT_VER=...` 覆盖。
 
-APK 工作流支持手动触发，也会在推送 `main` 时自动构建：先运行源码与测试校验，再自动构建、校验签名与 zipalign，并把 APK 和 SHA256SUMS.txt 作为 Actions Artifact 供下载。推送 `v*` 标签时还会额外核对标签版本与 `versionName`，并将 APK 发布到对应 GitHub Release。
+### 手动触发 GitHub Actions 构建
+
+在 GitHub 仓库页面进入 **Actions → build-apk → Run workflow**，选择 `main` 分支后手动运行。工作流会先执行源码与测试校验，再构建、校验签名与 zipalign，并把 `kedu-1.0.4.apk` 和 `SHA256SUMS.txt` 打包为 Actions Artifact（`kedu-apk`）供下载。推送 `v*` 标签时也会触发构建，并额外核对标签版本与 `versionName`，将 APK 发布到对应 GitHub Release。推送普通 `main` 提交不会自动构建 APK。
 
 ### 签名安全与旧版迁移
 
