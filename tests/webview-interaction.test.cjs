@@ -200,47 +200,107 @@ const { chromium } = require('playwright');
       'editing a recurring task must restore its first due date');
     await page.keyboard.press('Escape');
 
-    // Change a persistent setting, reload, verify it, then restore the default.
+    // Settings is a page: the entry opens the settings list, not a dialog.
     await page.locator('#btnSettings').click();
+    assert.equal(await page.locator('#viewSettings').isVisible(), true,
+      'settings entry should open the settings page');
+    assert.equal(await page.locator('#themeModal').isVisible(), false,
+      'opening the settings page must not open a dialog');
+    assert.equal(await page.locator('#viewSettings [data-setting="theme"] .si-value').innerText(), '跟随系统');
+
+    // A row in the settings page opens only that category's dialog.
+    await page.locator('#viewSettings [data-setting="theme"]').click();
+    await page.locator('#themeModal').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#notifyModal').isVisible(), false,
+      'opening theme settings must not open other category dialogs');
     await page.locator('#setThemeMode').selectOption('dark');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await page.locator('#themeModal .modal-foot button[data-close="themeModal"]').click();
+    assert.equal(await page.locator('#themeModal').isVisible(), false);
+    assert.equal(await page.locator('#viewSettings').isVisible(), true,
+      'closing a category dialog should return to the settings page');
+    assert.equal(await page.locator('#viewSettings [data-setting="theme"] .si-value').innerText(), '深色模式',
+      'settings page summary should reflect the saved theme');
+
+    // The theme must survive a reload.
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => window.__keduReady === true, null, { timeout: 10000 });
     assert.equal(await page.locator('#btnSettings').isVisible(), true, 'settings entry should remain available');
     await page.locator('#btnSettings').click();
+    await page.locator('#viewSettings [data-setting="theme"]').click();
+    await page.locator('#themeModal').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#setThemeMode').inputValue(), 'dark',
       'theme setting should persist after reload');
     await page.locator('#setThemeMode').selectOption('light');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
-    await page.locator('#settingsModal .modal-foot button[data-close="settingsModal"]').click();
+    await page.locator('#themeModal .modal-foot button[data-close="themeModal"]').click();
 
-    // Android back key must close the top-most dialog (sync code) instead of
-    // closing the settings dialog beneath it or exiting the app.
-    await page.locator('#btnSettings').click();
+    // Other categories keep their own dialogs and update the page summary immediately.
+    await page.locator('#viewSettings [data-setting="quarter"]').click();
+    await page.locator('#quarterModal').waitFor({ state: 'visible' });
+    await page.locator('#setQuarterLead').selectOption('5');
+    await page.locator('#quarterModal .modal-foot button[data-close="quarterModal"]').click();
+    assert.equal(await page.locator('#viewSettings [data-setting="quarter"] .si-value').innerText(), '提前 5 个工作日');
+    await page.locator('#viewSettings [data-setting="workday"]').click();
+    await page.locator('#workdayModal').waitFor({ state: 'visible' });
+    await page.locator('#setWorkdayMode').selectOption('weekends');
+    await page.locator('#workdayModal .modal-foot button[data-close="workdayModal"]').click();
+    assert.equal(await page.locator('#viewSettings [data-setting="workday"] .si-value').innerText(), '仅周末双休');
+    // Restore the defaults used by the rest of the flow.
+    await page.locator('#viewSettings [data-setting="workday"]').click();
+    await page.locator('#workdayModal').waitFor({ state: 'visible' });
+    await page.locator('#setWorkdayMode').selectOption('china');
+    await page.locator('#workdayModal .modal-foot button[data-close="workdayModal"]').click();
+    await page.locator('#viewSettings [data-setting="quarter"]').click();
+    await page.locator('#quarterModal').waitFor({ state: 'visible' });
+    await page.locator('#setQuarterLead').selectOption('3');
+    await page.locator('#quarterModal .modal-foot button[data-close="quarterModal"]').click();
+    assert.equal(await page.locator('#viewSettings [data-setting="quarter"] .si-value').innerText(), '提前 3 个工作日');
+
+    // Android back closes the top-most dialog (sync code), then the data dialog,
+    // leaving the settings page underneath.
+    await page.locator('#viewSettings [data-setting="data"]').click();
+    await page.locator('#dataModal').waitFor({ state: 'visible' });
     await page.locator('#btnCreateSyncCode').click();
     await page.locator('#syncModal').waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => window.__androidBack()), true,
       'Android back should consume the open sync-code modal');
     assert.equal(await page.locator('#syncModal').isVisible(), false,
       'sync-code modal should close on Android back');
-    assert.equal(await page.locator('#settingsModal').isVisible(), true,
-      'closing the top dialog should leave the underlying settings dialog open');
+    assert.equal(await page.locator('#dataModal').isVisible(), true,
+      'closing the top dialog should leave the underlying data dialog open');
+    assert.equal(await page.evaluate(() => window.__androidBack()), true,
+      'Android back should consume the open data dialog next');
+    assert.equal(await page.locator('#dataModal').isVisible(), false,
+      'data dialog should close on Android back');
+    assert.equal(await page.locator('#viewSettings').isVisible(), true,
+      'settings page should stay open underneath the dialogs');
 
     // Automatic local snapshot recovery after a destructive reset.
+    await page.locator('#viewSettings [data-setting="data"]').click();
+    await page.locator('#dataModal').waitFor({ state: 'visible' });
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#btnReset').click();
     assert.equal(await page.locator('#dayList .day-row').count(), 0, 'reset should clear events');
-    await page.locator('#btnSettings').click();
+    assert.equal(await page.locator('#dataModal').isVisible(), false, 'reset should close the data dialog');
+    await page.locator('#viewSettings [data-setting="data"]').click();
+    await page.locator('#dataModal').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#btnRestoreBackup').isVisible(), true,
       'automatic backup recovery should be offered after a reset');
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#btnRestoreBackup').click();
-    await page.waitForFunction(() => document.querySelector('#settingsModal').hidden === true);
+    await page.waitForFunction(() => document.querySelector('#dataModal').hidden === true);
     assert.ok(await page.locator('#dayList .day-row').count() > 0,
       'restoring the automatic backup should recover events');
 
+    // Another Android back from the settings page returns to the day list.
+    assert.equal(await page.evaluate(() => window.__androidBack()), true,
+      'Android back on the settings page should navigate away');
+    assert.equal(await page.locator('#viewList').isVisible(), true,
+      'Android back from settings should return to the day list');
+
     assert.deepEqual(pageErrors, [], 'page should not emit uncaught JavaScript errors');
-    console.log('WebView interaction smoke test passed: boot, navigation, create, edit, archive, restore, delete, settings persistence, Android back, automatic backup recovery.');
+    console.log('WebView interaction smoke test passed: boot, navigation, create, edit, archive, restore, delete, settings page and dialogs, Android back, automatic backup recovery.');
 
   } finally {
     if (browser) await browser.close();
