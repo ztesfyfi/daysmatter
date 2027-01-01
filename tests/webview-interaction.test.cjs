@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const http = require('node:http');
 const { chromium } = require('playwright');
 
 (async () => {
@@ -8,14 +9,18 @@ const { chromium } = require('playwright');
   });
   let browser;
   try {
+    // Probe with node:http instead of fetch: on Node 22 a failed fetch attempt
+    // (server not yet listening) can crash undici's parser on the successful retry.
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('local web server did not start')), 5000);
-      const probe = async () => {
-        try {
-          const response = await fetch('http://127.0.0.1:4173/');
-          if (response.ok) { clearTimeout(timer); resolve(); }
+      const probe = () => {
+        const req = http.get('http://127.0.0.1:4173/', (res) => {
+          res.resume();
+          if (res.statusCode && res.statusCode < 500) { clearTimeout(timer); resolve(); }
           else setTimeout(probe, 100);
-        } catch (_) { setTimeout(probe, 100); }
+        });
+        req.on('error', () => setTimeout(probe, 100));
+        req.setTimeout(1000, () => req.destroy(new Error('probe timeout')));
       };
       probe();
     });
@@ -209,13 +214,17 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     await page.locator('#settingsModal .modal-foot button[data-close="settingsModal"]').click();
 
-    // Android back key must close the sync-code modal instead of exiting the app.
+    // Android back key must close the top-most dialog (sync code) instead of
+    // closing the settings dialog beneath it or exiting the app.
+    await page.locator('#btnSettings').click();
     await page.locator('#btnCreateSyncCode').click();
-    assert.equal(await page.locator('#syncModal').isVisible(), true);
+    await page.locator('#syncModal').waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => window.__androidBack()), true,
       'Android back should consume the open sync-code modal');
     assert.equal(await page.locator('#syncModal').isVisible(), false,
       'sync-code modal should close on Android back');
+    assert.equal(await page.locator('#settingsModal').isVisible(), true,
+      'closing the top dialog should leave the underlying settings dialog open');
 
     // Automatic local snapshot recovery after a destructive reset.
     page.once('dialog', dialog => dialog.accept());
